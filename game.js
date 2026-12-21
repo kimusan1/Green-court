@@ -34,7 +34,7 @@ function roleBounds(side,role){
  return {l:op.l-13,r:op.l-13,t:op.t+18,b:op.b-18,axis:'y'};
 }
 function project(p,x,y){const b=p.bounds;return {x:clamp(x,b.l,b.r),y:clamp(y,b.t,b.b)}}
-function makeBall(x=400,y=153){return {x,y,prevX:x,prevY:y,vx:0,vy:0,state:'loose',holder:null,owner:null,shooter:null,target:null,ttl:0,lock:0,looseTime:0,kickoff:true,charge:0,skill:false,kind:null,element:null,trail:[],pierce:0,bounce:0,hitIds:[],radius:12,trailClock:0}}
+function makeBall(x=400,y=153){return {x,y,prevX:x,prevY:y,vx:0,vy:0,state:'loose',holder:null,owner:null,shooter:null,target:null,ttl:0,lock:0,looseTime:0,returning:false,kickoff:true,charge:0,skill:false,kind:null,element:null,trail:[],pierce:0,bounce:0,hitIds:[],radius:12,trailClock:0}}
 class DodgeGame {
  constructor(opts={}){
    this.random=opts.random||Math.random;this.infieldCount=opts.infieldCount||5;
@@ -100,7 +100,7 @@ class DodgeGame {
  aim(x,y){const p=this.active;if(!p||this.ball.holder!==p.id||this.mode!=='playing')return;this.aimPointer={x,y};p.dir=Math.atan2(y-p.y,x-p.x)}
  pick(p,kind='pickup'){
    if(!p?.alive)return;
-   this.ball.state='held';this.ball.holder=p.id;this.ball.owner=p.side;this.ball.x=p.x;this.ball.y=p.y;this.ball.vx=this.ball.vy=0;this.ball.trail=[];this.ball.kickoff=false;this.ball.skill=false;this.ball.kind=null;this.ball.looseTime=0;p.hold=0;
+   this.ball.state='held';this.ball.holder=p.id;this.ball.owner=p.side;this.ball.x=p.x;this.ball.y=p.y;this.ball.vx=this.ball.vy=0;this.ball.trail=[];this.ball.kickoff=false;this.ball.skill=false;this.ball.kind=null;this.ball.looseTime=0;this.ball.returning=false;p.hold=0;
    this.gain(p,kind==='catch'?32:kind==='pass'?15:10);
    if(p.side===0&&(kind==='pass'||kind==='catch'))this.choose(p.id);
    if(kind==='catch'){p.catchWindow=0;if(p.side===0)this.stats.catches++;this.burst(p.x,p.y-14,'#e3f8c0',18);this.float(p.x,p.y-35,'NICE CATCH!','#ecffc5');this.emit('catch')}
@@ -125,7 +125,7 @@ class DodgeGame {
    let [nx,ny]=norm(dx,dy);if(!nx&&!ny){nx=p.side?-1:1;ny=0}
    let b=this.ball,skill=!passTarget&&p.gauge>=99.999,kind=skill?ROLES[p.role].kind:null,team=this.teamInfo(p);
    let speed=passTarget?385:310+clamp(force,0,1)*235;
-   b.skill=skill;b.kind=kind;b.element=skill?team.element:null;b.pierce=0;b.bounce=0;b.radius=12;b.hitIds=[];b.charge=force;b.target=passTarget?.id??null;b.ttl=passTarget?3.1:2.1;b.looseTime=0;b.kickoff=false;b.trailClock=0;
+   b.skill=skill;b.kind=kind;b.element=skill?team.element:null;b.pierce=0;b.bounce=0;b.radius=12;b.hitIds=[];b.charge=force;b.target=passTarget?.id??null;b.ttl=passTarget?3.1:2.1;b.looseTime=0;b.returning=false;b.kickoff=false;b.trailClock=0;
    if(skill){p.gauge=0;if(p.side===0)this.stats.skills++;
      if(kind==='power')speed*=1.32;
      if(kind==='speed')p.boost=5;
@@ -152,7 +152,7 @@ class DodgeGame {
  burst(x,y,color,n=8){for(let i=0;i<n;i++){const a=this.random()*Math.PI*2,v=22+this.random()*90;this.particles.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:.25+this.random()*.32,max:.57,color,size:1+Math.floor(this.random()*3)})}}
  float(x,y,text,color='#fff0b5'){this.floaters.push({x,y,text,color,life:.95})}
  drop(x,y,lock=.12){
-   let b=this.ball;b.state='loose';b.holder=null;b.target=null;b.x=clamp(x,BOUNDS.l,BOUNDS.r);b.y=clamp(y,BOUNDS.t,BOUNDS.b);b.prevX=b.x;b.prevY=b.y;b.vx=b.vy=0;b.trail=[];b.lock=lock;b.looseTime=0;b.kickoff=false;b.skill=false;b.kind=null
+   let b=this.ball;b.state='loose';b.holder=null;b.target=null;b.x=clamp(x,BOUNDS.l,BOUNDS.r);b.y=clamp(y,BOUNDS.t,BOUNDS.b);b.prevX=b.x;b.prevY=b.y;b.vx=b.vy=0;b.trail=[];b.lock=lock;b.looseTime=0;b.returning=false;b.kickoff=false;b.skill=false;b.kind=null
  }
  out(p){
    if(!p.alive||p.outer)return;
@@ -257,6 +257,13 @@ class DodgeGame {
      if(b.looseTime>1.45){
        let closest=this.players.filter(p=>p.alive&&(!b.kickoff||!p.outer)).map(p=>({p,goal:project(p,b.x,b.y)})).sort((a,c)=>dist(a.goal,b)-dist(c.goal,b))[0];
        if(closest&&dist(closest.goal,b)>24){let [dx,dy]=norm(closest.goal.x-b.x,closest.goal.y-b.y);b.x+=dx*75*dt;b.y+=dy*75*dt;b.kickoff=false}
+     }
+     if(b.looseTime>5){
+       // A stalled rally should never require the inactive last infield cat to chase a ball.
+       // Roll toward the closest eligible cat so play continues without teleporting.
+       const q=this.players.filter(p=>p.alive&&(!b.kickoff||!p.outer)).sort((a,c)=>dist(a,b)-dist(c,b))[0];
+       if(q){if(!b.returning){b.returning=true;this.float(b.x,b.y-14,'BALL RETURN','#fff1ad')}
+         const [dx,dy]=norm(q.x-b.x,q.y-b.y);b.x=clamp(b.x+dx*110*dt,BOUNDS.l,BOUNDS.r);b.y=clamp(b.y+dy*110*dt,BOUNDS.t,BOUNDS.b)}
      }
      return
    }
@@ -519,7 +526,7 @@ if(typeof document!=='undefined'){
      if(g.countdown>0)hint='<strong>READY</strong> · 중앙의 공을 먼저 획득하세요!';
      else if(g.ball.holder===p.id)hint=p.gauge>=99.999?'<strong>★ 스킬 준비 완료!</strong> · 이동하면서 공격을 누르고 떼면 발동':'<strong>공 보유</strong> · 이동하며 조준 / 공격 길게 누르기 / X 패스';
      else if(g.ball.state==='held'&&g.ball.owner===0)hint='<strong>우리 팀 공</strong> · C 또는 선수 탭으로 교대 · 패스 연계';
-     else if(g.ball.state==='loose')hint='<strong>루즈볼</strong> · 공에 접근하면 자동 획득'+(p.outer?' · 외야는 지정된 변만 이동':'');
+     else if(g.ball.state==='loose')hint=(g.ball.returning?'<strong>공 복귀</strong> · 가까운 선수에게 공이 굴러옵니다':'<strong>루즈볼</strong> · 공에 접근하면 자동 획득')+(p.outer?' · 외야는 지정된 변만 이동':'');
      else hint='<strong>수비</strong> · Z로 회피·캐치 · '+(p.outer?'외야는 공을 받아 반격할 수 있어요':'외야에게 패스해 상대를 포위하세요');
      if(hint!==lastHint){lastHint=hint;$('hint').innerHTML=hint}
    }
