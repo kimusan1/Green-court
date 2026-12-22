@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GREEN COURT mobile layout QA</title>
+<style>body{margin:10px;background:#15292f;color:#f5ebcf;font:14px system-ui}header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}button{padding:5px 10px}iframe{display:block;border:2px solid #829b77;margin-inline:auto;width:390px;height:740px;max-width:none}output{font:12px monospace;white-space:pre-wrap}</style></head>
+<body><header><strong>Mobile layout QA</strong><button id="portrait">390 × 740 (locked)</button><button id="landscape">844 × 390 (native)</button><button id="short">390 × 620 (browser bars)</button><output id="result">Start a match inside the frame.</output></header>
+<iframe id="frame" title="Game in a simulated mobile browser viewport" src="../index.html?v=2.4"></iframe>
+<script>
+const frame=document.getElementById('frame'),result=document.getElementById('result');
+function resize(w,h){frame.style.width=w+'px';frame.style.height=h+'px'}
+document.getElementById('portrait').onclick=()=>resize(390,740);document.getElementById('landscape').onclick=()=>resize(844,390);document.getElementById('short').onclick=()=>resize(390,620);
+setInterval(()=>{try{const w=frame.contentWindow,d=frame.contentDocument,g=w.getGameState?.();if(!g||g.mode==='menu'){result.textContent='Start a match inside the frame.';return}const shell=d.querySelector('#appShell'),arena=d.querySelector('#arena'),hud=d.querySelector('.hud'),r=arena.getBoundingClientRect(),s=shell.getBoundingClientRect(),v=w.visualViewport||{width:w.innerWidth,height:w.innerHeight};const tall=v.height>v.width;const inside=q=>q.left>=-2&&q.top>=-2&&q.right<=v.width+2&&q.bottom<=v.height+2;
+const pass=g.forcedLandscape===tall&&inside(r)&&inside(s)&&inside(hud.getBoundingClientRect())&&arena.clientWidth>200&&arena.clientHeight>100&&!d.querySelector('.mobileControls');
+result.textContent=(pass?'PASS':'CHECK')+' • '+(tall?'automatic rotation':'native landscape')+' • arena '+arena.clientWidth+' × '+arena.clientHeight+' • viewport '+Math.round(v.width)+' × '+Math.round(v.height)}catch(e){result.textContent=e.message}},250)
+</script></body></html>

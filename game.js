@@ -1,5 +1,5 @@
 'use strict';
-/* GREEN COURT v2.3 — original pixel cat dodgeball, no external assets. */
+/* GREEN COURT v2.4 — original pixel cat dodgeball, no external assets. */
 const W=800,H=450,PORTRAIT_PAD=10;
 const viewPoint=(x,y,portrait)=>portrait?{x:H-y,y:x+PORTRAIT_PAD}:{x,y};
 const worldPoint=(x,y,portrait)=>portrait?{x:y-PORTRAIT_PAD,y:H-x}:{x,y};
@@ -551,7 +551,7 @@ if(typeof document!=='undefined'){
  });
  function showMatch(){
    cancelGesture();   $('lobby').hidden=true;$('match').hidden=false;$('overlay').hidden=true;$('home').hidden=false;$('pause').disabled=false;$('pause').textContent='Ⅱ 정지';
-   previousTeam='';previousSelection='';previousMode='';lastHint='';acc=0;last=performance.now();updateUI(true);setOrientation();if(!orientationBlocked)$('game').focus({preventScroll:true})
+   previousTeam='';previousSelection='';previousMode='';lastHint='';acc=0;last=performance.now();updateUI(true);setOrientation();$('game').focus({preventScroll:true})
  }
  function beginMatch(){g.infieldCount=chosenFormat;g.start(chosenTeam,null,difficulty);showMatch()}
  function beginTutorial(){g.infieldCount=chosenFormat;g.beginTraining(chosenTeam,null,difficulty);showMatch()}
@@ -597,55 +597,77 @@ if(typeof document!=='undefined'){
      else hint='<strong>수비 중</strong>';
      if(hint!==lastHint){lastHint=hint;$('hint').innerHTML=hint}
    }
-   $('hitCount').textContent=g.stats.hits;$('catchCount').textContent=g.stats.catches;$('passCount').textContent=g.stats.passes;
+   $('hitCount').textContent=g.stats.hits;$('catchCount').textContent=g.stats.catches;$('passCount').textContent=g.stats.passes;fitCourt();
  }
  $('start').onclick=start;$('tutorial').onclick=beginTutorial;$('trainingSkip').onclick=completeTraining;$('pause').onclick=()=>g.pause();$('home').onclick=showLobby;
  $('sound').onclick=()=>{sound=!sound;$('sound').textContent=sound?'♪ ON':'♪ OFF';$('sound').setAttribute('aria-label',sound?'소리 끄기':'소리 켜기');beep('switch')};
  document.querySelectorAll('[data-format]').forEach(btn=>{btn.onclick=()=>{chosenFormat=Number(btn.dataset.format);$('infieldBadge').textContent=chosenFormat+'인 내야';document.querySelectorAll('[data-format]').forEach(b=>{b.classList.toggle('active',b===btn);b.setAttribute('aria-pressed',String(b===btn))});beep('switch')}});
  document.querySelectorAll('[data-level]').forEach(btn=>{btn.onclick=()=>{difficulty=btn.dataset.level;document.querySelectorAll('[data-level]').forEach(b=>b.classList.toggle('active',b===btn));beep('switch')}});
  const supported=new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD','Space','KeyX','KeyZ','KeyC','Escape','KeyP']);
- window.addEventListener('keydown',e=>{if(!supported.has(e.code)||g.mode==='menu'||orientationBlocked)return;if(e.code==='Space'&&g.mode!=='playing'&&document.activeElement?.tagName==='BUTTON')return;e.preventDefault();g.press(e.code)},{passive:false});
- window.addEventListener('keyup',e=>{if(supported.has(e.code)&&g.mode!=='menu'&&!orientationBlocked){e.preventDefault();g.releaseKey(e.code)}},{passive:false});
- window.addEventListener('blur',()=>{cancelGesture();g.clearInput();if(g.mode==='playing')g.pause()});document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelGesture();if(g.mode==='playing')g.pause()}});
+ window.addEventListener('keydown',e=>{if(!supported.has(e.code)||g.mode==='menu')return;if(e.code==='Space'&&g.mode!=='playing'&&document.activeElement?.tagName==='BUTTON')return;e.preventDefault();g.press(e.code)},{passive:false});
+ window.addEventListener('keyup',e=>{if(supported.has(e.code)&&g.mode!=='menu'){e.preventDefault();g.releaseKey(e.code)}},{passive:false});
+ window.addEventListener('blur',()=>{cancelGesture();g.clearInput();if(g.mode==='playing'&&(document.hidden||!isPhoneViewport()))g.pause()});document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelGesture();if(g.mode==='playing')g.pause()}});
  // Touch-only input on the court; keyboard and mouse retain their previous behavior.
- const court=$('game');let gesture=null,forcedLandscape=false,orientationBlocked=false;
- function setOrientation(){
-   const portrait=!!window.matchMedia?.('(orientation:portrait) and (max-width:700px)').matches;
-   const playing=g.mode!=='menu';
-   if(!portrait||!playing)forcedLandscape=false;
-   const blocked=playing&&portrait&&!forcedLandscape;
-   const landscape=playing&&(forcedLandscape||!!window.matchMedia?.('(orientation:landscape) and (max-height:600px)').matches);
-   const changed=blocked!==orientationBlocked||document.body.classList.contains('forced-landscape')!==forcedLandscape||document.body.classList.contains('landscape-match')!==landscape;
-   if(changed){cancelGesture();g.clearInput();acc=0;last=performance.now()}
-   orientationBlocked=blocked;
-   document.body.classList.toggle('forced-landscape',forcedLandscape);
-   document.body.classList.toggle('landscape-match',landscape);
-   $('rotateGate').hidden=!blocked;$('appShell').inert=blocked;
-   if(changed&&blocked)$('forceLandscape').focus({preventScroll:true});
-   else if(changed&&playing&&!blocked)court.focus({preventScroll:true});
+ const court=$('game');let gesture=null,forcedLandscape=false,lastViewport='';
+ function viewportSize(){
+   const v=window.visualViewport;
+   // visualViewport reflects the area actually visible inside an iOS browser or embedded browser.
+   return {width:Math.max(1,Math.floor(v?.width||window.innerWidth||800)),height:Math.max(1,Math.floor(v?.height||window.innerHeight||450)),left:v?.offsetLeft||0,top:v?.offsetTop||0}
  }
- $('forceLandscape').onclick=()=>{forcedLandscape=true;setOrientation()};
- $('rotateBack').onclick=showLobby;
+ function isPhoneViewport(v=viewportSize()){
+   const touch=/iPhone|iPod|Android.*Mobile/i.test(window.navigator?.userAgent||'')||!!window.matchMedia?.('(pointer:coarse)').matches;
+   return Math.min(v.width,v.height)<=700&&(touch||v.width<=700)
+ }
+ function fitCourt(){
+   if(g.mode==='menu')return;
+   const slot=$('arenaSlot'),arena=$('arena'),w=slot.clientWidth,h=slot.clientHeight;
+   if(!(w>0&&h>0))return;
+   const width=Math.floor(Math.min(w,h*16/9)),height=Math.floor(width*9/16);
+   if(width>0&&height>0){const sw=width+'px',sh=height+'px';if(arena.style.width!==sw)arena.style.width=sw;if(arena.style.height!==sh)arena.style.height=sh}
+ }
+ function setOrientation(){
+   const v=viewportSize(),playing=g.mode!=='menu',phone=isPhoneViewport(v);
+   // Auto-rotate the game surface whenever a phone still reports a tall viewport.
+   const rotated=playing&&phone&&v.height>v.width;
+   const width=rotated?v.height:v.width,height=rotated?v.width:v.height;
+   const compact=playing&&height<=600;
+   const key=[playing,rotated,width,height,v.left,v.top].join(':');
+   if(key!==lastViewport){cancelGesture();g.clearInput();acc=0;last=performance.now();lastViewport=key}
+   forcedLandscape=rotated;
+   document.body.classList.toggle('match-active',playing);
+   document.body.classList.toggle('forced-landscape',rotated);
+   document.body.classList.toggle('landscape-match',compact);
+   const shell=$('appShell');
+   if(playing){
+     shell.style.setProperty('--game-width',width+'px');shell.style.setProperty('--game-height',height+'px');
+     shell.style.setProperty('--game-center-x',(v.left+v.width/2)+'px');shell.style.setProperty('--game-center-y',(v.top+v.height/2)+'px');
+     fitCourt()
+   }
+ }
  setOrientation();window.addEventListener('resize',setOrientation);
+ window.addEventListener('orientationchange',setOrientation);
+ window.visualViewport?.addEventListener('resize',setOrientation);
+ window.visualViewport?.addEventListener('scroll',setOrientation);
+ if(typeof ResizeObserver!=='undefined'){const observer=new ResizeObserver(fitCourt);observer.observe($('arenaSlot'))}
  function courtPoint(e){
    const r=court.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
    const v=forcedLandscape?{x:y*W/r.height,y:(r.width-x)*H/r.width}:{x:x*W/r.width,y:y*H/r.height};
    return {x:clamp(v.x,0,W),y:clamp(v.y,0,H)}
  }
  function friendlyAt(x,y){const distance=p=>len(p.x-x,p.y-16-y);return g.players.filter(p=>p.side===0&&p.alive&&distance(p)<24).sort((a,b)=>distance(a)-distance(b))[0]}
- function validGesture(t){return t&&!orientationBlocked&&g.mode==='playing'&&g.countdown<=0&&t.round===g.round&&t.stage===g.training?.step}
+ function validGesture(t){return t&&g.mode==='playing'&&g.countdown<=0&&t.round===g.round&&t.stage===g.training?.step}
  function cancelGesture(){
    if(gesture?.charged){g.charging=false;g.charge=0}
    gesture=null;g.touchVector=[0,0]
  }
  court.addEventListener('pointerdown',e=>{
-   if(orientationBlocked||g.mode!=='playing'||g.countdown>0)return;
+   if(g.mode!=='playing'||g.countdown>0)return;
    const {x,y}=courtPoint(e),p=friendlyAt(x,y);
    if(e.pointerType!=='touch'&&e.pointerType!=='pen'){
      if(g.ball.holder===g.selected)g.aim(x,y);else if(!g.training&&p&&p.id!==g.selected)g.choose(p.id);return
    }
    if(gesture)return;
-   e.preventDefault();court.setPointerCapture(e.pointerId);
+   e.preventDefault();try{court.setPointerCapture(e.pointerId)}catch{}
    const held=g.ball.holder===g.selected;
    gesture={id:e.pointerId,x,y,clientX:e.clientX,clientY:e.clientY,stage:g.training?.step,round:g.round,selected:g.selected,held,friend:p?.id,dragged:false,charged:false};
    if(held&&!p){g.aim(x,y);g.charging=true;g.charge=0;gesture.charged=true}
@@ -672,14 +694,15 @@ if(typeof document!=='undefined'){
      else g.dodge(p)
    }else if(t.charged){g.charging=false;g.charge=0}
  });
+ court.addEventListener('contextmenu',e=>e.preventDefault());
  for(const ev of ['pointercancel','lostpointercapture'])court.addEventListener(ev,e=>{if(gesture?.id===e.pointerId)cancelGesture()});
  function frame(now){
-   let dt=Math.min(.25,Math.max(0,(now-last)/1000));last=now;if(orientationBlocked){acc=0;requestAnimationFrame(frame);return}acc+=dt;let stepCount=0;
+   let dt=Math.min(.25,Math.max(0,(now-last)/1000));last=now;acc+=dt;let stepCount=0;
    while(acc>=STEP&&stepCount<30){g.update(STEP);if(gesture&&!validGesture(gesture))cancelGesture();acc-=STEP;stepCount++}
    if(g.mode!=='menu'){renderer.draw(clamp(acc/STEP,0,1));uiTime+=dt;if(uiTime>.08||g.mode!==previousMode){updateUI();uiTime=0}}
    while(g.events.length){let event=g.events.shift();beep(event.type)}
    requestAnimationFrame(frame)
  }
- window.getGameState=()=>({...g.snapshot(),orientationBlocked,forcedLandscape});
+ window.getGameState=()=>({...g.snapshot(),forcedLandscape});
  requestAnimationFrame(frame);
 }
