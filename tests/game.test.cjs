@@ -149,4 +149,15 @@ test('control returns to the infield after a perimeter throw or an infield loose
 test('teammates and rivals collect loose balls quickly',()=>{
   for(const [x,y] of [[120,320],[330,130],[660,320],[500,120],[600,80],[200,368]]){setup();g.drop(x,y,.12);let t=0;while(g.ball.state==='loose'&&t<5){g.update(1/120);t+=1/120}assert.ok(t<2.6,x+','+y+' took '+t)}
 });
+test('rivals use support skills when they help, sooner on harder levels, never in training',()=>{
+  const wait=level=>{let total=0;for(let n=0;n<12;n++){g=new DodgeGame({random:rng(100+n*7919),level});g.start(1,0,level);g.countdown=0;const p=hold(0);let t=0;while(!g.walls.length&&t<12){g.byId(103).gauge=100;p.hold=0;g.update(1/120);t+=1/120}total+=t}return total/12};
+  const easy=wait('easy'),normal=wait('normal'),hard=wait('hard');assert.ok(easy>normal&&normal>hard&&hard<1.5,[easy,normal,hard].join());
+  setup(1,0,'hard');const s=g.byId(103);s.gauge=100;hold(6);assert.equal(g.wantsSupport(s),false,'no shield against a throw from behind');
+  hold(0);assert.ok(g.wantsSupport(s));g.castSkill(s);s.gauge=100;assert.equal(g.wantsSupport(s),false,'one wall at a time');
+  g.byId(3).gauge=100;assert.equal(g.wantsSupport(g.byId(3)),false,'teammates leave their gauge to the player');
+  g.beginTraining(1,0);g.byId(100).gauge=100;assert.equal(g.wantsSupport(g.byId(100)),false)
+});
+test('skill events name the skill so each can have its own sound',()=>{
+  setup(5,1);const p=hold(4);p.gauge=100;g.events=[];g.attack(p,1);assert.equal(g.events.find(e=>e.type==='skill').kind,'slash')
+});
 console.log('All engine checks passed.');

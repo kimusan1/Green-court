@@ -1,5 +1,5 @@
 'use strict';
-/* GREEN COURT v3.4: Canvas scene graph, hit regions and touch coordinate transforms.
+/* GREEN COURT v3.5: Canvas scene graph, hit regions and touch coordinate transforms.
    The DOM is only a bootstrap surface; no HTML menus, buttons, HUD or dialog. */
 (()=>{
 const canvas=document.getElementById('game'),c=canvas.getContext('2d'),g=new DodgeGame();
@@ -20,9 +20,48 @@ const lessons=[
  ['캐치','공이 닿기 직전에 Space를 누르세요','공이 닿기 직전에 내 선수를 탭하세요']
 ];
 function markTutorialSeen(){tutorialSeen=true;try{window.localStorage?.setItem(TUTORIAL_KEY,'done')}catch{}}
- function beep(kind){
+/* ---- synth: every skill has its own sound, built from sweeps and filtered noise ----
+   Tone  [wave, from Hz, to Hz, start s, length s, volume]
+   Noise ['noise', from Hz, to Hz, start s, length s, volume, filter] */
+const SOUNDS={
+ rally:[['square',392,392,0,.1,.5],['square',523,523,.1,.1,.5],['square',659,659,.2,.1,.5],['square',784,784,.3,.28,.6]],
+ relay:[['sine',523,523,0,.16,.7],['sine',659,659,.08,.16,.7],['sine',880,880,.16,.18,.7],['sine',1319,1319,.24,.3,.6]],
+ guard:[['triangle',262,262,0,.6,.6],['triangle',330,330,.06,.55,.6],['triangle',392,392,.12,.5,.6],['noise',3000,7000,0,.3,.15,'highpass']],
+ shield:[['square',98,82,0,.45,.6],['triangle',587,560,.03,.6,.6],['triangle',880,860,.05,.5,.4],['noise',900,300,0,.14,.7,'lowpass']],
+ speed:[['noise',700,6500,0,.35,.6,'bandpass'],['sine',500,1700,.04,.26,.5]],
+ roar:[['sawtooth',150,62,0,.8,.8],['sawtooth',157,58,0,.8,.7],['noise',900,180,0,.75,.8,'lowpass']],
+ power:[['sawtooth',160,760,0,.24,.6],['noise',500,4200,0,.32,.6,'bandpass'],['square',110,55,.2,.25,.7]],
+ accel:[['sawtooth',70,900,0,.7,.55],['noise',250,5200,0,.75,.75,'lowpass']],
+ curve:[['sine',620,1250,0,.18,.7],['sine',1250,520,.18,.24,.7],['triangle',930,1870,.05,.3,.3]],
+ star:[['triangle',1047,1047,0,.1,.6],['triangle',1319,1319,.07,.1,.6],['triangle',1568,1568,.14,.1,.6],['triangle',2093,2093,.21,.34,.6]],
+ pierce:[['square',240,1500,0,.16,.45],['square',260,1500,.14,.16,.45],['noise',1500,5500,0,.34,.45,'bandpass']],
+ wave:[['noise',250,2600,0,.4,.9,'lowpass'],['noise',2600,350,.36,.55,.9,'lowpass'],['sine',150,85,.1,.6,.6]],
+ quake:[['sine',95,34,0,.5,1],['noise',420,80,0,.5,1,'lowpass'],['square',60,38,.18,.3,.6]],
+ palm:[['noise',300,1500,0,.2,.5,'bandpass'],['sine',180,520,.1,.14,.9],['sine',240,720,.24,.16,.8],['sine',320,960,.38,.2,.6]],
+ slash:[['noise',7500,1600,0,.13,.8,'bandpass'],['noise',8500,2000,.12,.15,.8,'bandpass'],['triangle',2400,1300,.02,.32,.35]],
+ tornado:[['noise',350,1900,0,.35,.8,'bandpass'],['noise',1900,450,.3,.35,.8,'bandpass'],['sine',190,410,0,.35,.4],['sine',410,170,.33,.35,.4]],
+ skillHit:[['sine',170,38,0,.45,1],['noise',2600,160,0,.38,.9,'lowpass'],['square',330,70,0,.18,.4]],
+ break:[['noise',5200,900,0,.4,.7,'highpass'],['triangle',1250,310,0,.3,.5],['triangle',1660,420,.06,.3,.4]]
+};
+let noiseBuffer=null;
+function playSound(ctx,parts,volume=.075){
+ const now=ctx.currentTime;
+ for(const [wave,from,to,start,length,level,filter] of parts){
+  const v=ctx.createGain(),at=now+start,end=at+length;
+  v.gain.setValueAtTime(.0001,at);v.gain.exponentialRampToValueAtTime(level*volume,at+Math.min(.015,length/4));v.gain.exponentialRampToValueAtTime(.0001,end);v.connect(ctx.destination);
+  let source;
+  if(wave==='noise'){
+   if(!noiseBuffer||noiseBuffer.sampleRate!==ctx.sampleRate){noiseBuffer=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);const d=noiseBuffer.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
+   source=ctx.createBufferSource();source.buffer=noiseBuffer;const f=ctx.createBiquadFilter();f.type=filter;f.frequency.setValueAtTime(from,at);f.frequency.exponentialRampToValueAtTime(to,end);source.connect(f);f.connect(v)
+  }else{source=ctx.createOscillator();source.type=wave;source.frequency.setValueAtTime(from,at);source.frequency.exponentialRampToValueAtTime(to,end);source.connect(v)}
+  source.start(at);source.stop(end)
+ }
+}
+/* ---- end synth ---- */
+ function beep(kind,event={}){
    if(!sound)return;
    try{audio??=new (window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume().catch(()=>{});
+     const layered=SOUNDS[kind==='skill'?event.kind:kind==='hit'&&event.skill?'skillHit':kind];if(layered){playSound(audio,layered);return}
      const map={start:[440,610,.17,'triangle'],throw:[350,130,.13,'sine'],pass:[480,720,.11,'triangle'],passReceive:[580,850,.12,'triangle'],pickup:[450,620,.10,'sine'],hit:[180,64,.18,'square'],catch:[430,880,.21,'triangle'],dodge:[330,500,.07,'sine'],skill:[420,1040,.35,'triangle'],roundEnd:[340,770,.35,'triangle'],switch:[470,530,.07,'sine'],block:[140,440,.12,'triangle']},m=map[kind];if(!m)return;
      const o=audio.createOscillator(),v=audio.createGain(),n=audio.currentTime;o.type=m[3];o.frequency.setValueAtTime(m[0],n);o.frequency.exponentialRampToValueAtTime(m[1],n+m[2]);v.gain.setValueAtTime(.045,n);v.gain.exponentialRampToValueAtTime(.0001,n+m[2]);o.connect(v);v.connect(audio.destination);o.start(n);o.stop(n+m[2])
    }catch(e){}
@@ -371,7 +410,7 @@ for(const name of ['resize','scroll'])window.visualViewport?.addEventListener(na
 function frame(now){
  const dt=Math.min(.25,Math.max(0,(now-last)/1000));last=now;acc+=dt;let n=0;
  while(acc>=STEP&&n++<30){g.update(STEP);if(gesture&&!validGesture(gesture))cancelGesture();acc-=STEP}
- while(g.events.length)beep(g.events.shift().type);
+ while(g.events.length){const e=g.events.shift();beep(e.type,e)}
  refresh();requestAnimationFrame(frame)
 }
 window.getGameState=()=>({...g.snapshot(),forcedLandscape,ui:{...layout,chosenTeam,difficulty,tutorialSeen,buttons:buttons.map(({action,...b})=>b)}});

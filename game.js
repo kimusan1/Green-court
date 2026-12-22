@@ -1,5 +1,5 @@
 'use strict';
-/* GREEN COURT v3.4 — original pixel cat dodgeball, no external assets. */
+/* GREEN COURT v3.5 — original pixel cat dodgeball, no external assets. */
 const W=800,H=450,PORTRAIT_PAD=10;
 const viewPoint=(x,y,portrait)=>portrait?{x:H-y,y:x+PORTRAIT_PAD}:{x,y};
 const worldPoint=(x,y,portrait)=>portrait?{x:y-PORTRAIT_PAD,y:H-x}:{x,y};
@@ -48,8 +48,9 @@ const roleInfo=(team,role)=>(TEAM[team].roles||ROLES)[role];
 const SUPPORT=new Set(['speed','shield','rally','relay','guard','roar']);
 // The big shield: half its length, distance from the caster, seconds, and hits it can take.
 /* Opposing AI per difficulty: run speed, seconds holding the ball, aim error in radians,
-   the chance to react to an incoming throw, and the chance to spend a full gauge on a throw. */
-const LEVELS={easy:{speed:54,hold:2.7,error:.55,react:.07,special:.3},normal:{speed:80,hold:1.4,error:.24,react:.32,special:1},hard:{speed:104,hold:.8,error:.08,react:.62,special:1}};
+   the chance to react to an incoming throw, the chance to spend a full gauge on a throw,
+   and how many times per second it considers a support skill while one would help. */
+const LEVELS={easy:{speed:54,hold:2.7,error:.55,react:.07,special:.3,support:.12},normal:{speed:80,hold:1.4,error:.24,react:.32,special:1,support:.7},hard:{speed:104,hold:.8,error:.08,react:.62,special:1,support:2.5}};
 // Loose balls: AI chase multiplier, pickup reach, and when a stuck or ignored ball starts to roll.
 const LOOSE={chase:1.6,reach:29,rescue:.4,roll:2.2,rescueSpeed:150,rollSpeed:150,outerRun:165};
 const WALL={half:80,gap:30,life:6,hp:3};
@@ -182,7 +183,7 @@ class DodgeGame {
    if(kind==='guard')for(const q of this.live(p.side))q.shield=Math.max(q.shield,3);
    if(kind==='rally'||kind==='relay')for(const q of this.allies(p))this.gain(q,kind==='rally'?19:26);
    if(team.element==='바람')for(const q of this.allies(p))this.gain(q,9);
-   this.float(p.x,p.y-40,'★ '+skill,team.light);this.burst(p.x,p.y-9,team.effect,22);this.emit('skill',{team:p.side,role:p.role})
+   this.float(p.x,p.y-40,'★ '+skill,team.light);this.burst(p.x,p.y-9,team.effect,22);this.emit('skill',{team:p.side,role:p.role,kind})
  }
  releaseKey(key){
    this.keys.delete(key);
@@ -259,7 +260,7 @@ class DodgeGame {
  }
  out(p){
    if(!p.alive||p.outer)return;
-   p.alive=false;p.vx=p.vy=0;this.shake=.15;this.flash=.09;this.burst(p.x,p.y-8,this.teamInfo(p).effect,20);this.burst(p.x,p.y-9,'#fff0b0',12);this.float(p.x,p.y-36,'OUT!','#ffd49b');this.emit('hit',{side:p.side});
+   p.alive=false;p.vx=p.vy=0;this.shake=.15;this.flash=.09;this.burst(p.x,p.y-8,this.teamInfo(p).effect,20);this.burst(p.x,p.y-9,'#fff0b0',12);this.float(p.x,p.y-36,'OUT!','#ffd49b');this.emit('hit',{side:p.side,skill:this.ball.state==='shot'&&this.ball.skill});
    if(p.side===1)this.stats.hits++;
    if(p.id===this.selected){const q=this.live(0)[0]||this.players.find(q=>q.side===0&&q.alive);if(q)this.choose(q.id)}
    if(this.live(p.side).length===0)this.finish(1-p.side,'상대 내야 전원 아웃!')
@@ -305,6 +306,15 @@ class DodgeGame {
      return choices.map(p=>{let target=project(p,b.x,b.y),miss=dist(target,b);return {p,target,score:dist(p,target)+miss*4,miss}}).filter(e=>e.miss<29).sort((a,b)=>a.score-b.score)[0]||null
    })
  }
+ /* Whether a rival without the ball would gain from its support skill right now. */
+ wantsSupport(p){
+   const {kind}=this.roleOf(p),b=this.ball,holder=this.byId(b.holder);
+   if(p.side!==1||this.training||p.gauge<99.999||!SUPPORT.has(kind))return false;
+   if(kind==='shield')return !this.walls.some(w=>w.side===p.side)&&holder?.side===0&&!holder.outer;
+   if(kind==='guard')return holder?.side===0;
+   if(kind==='speed')return b.state==='loose';
+   return holder?.side===p.side
+ }
  ai(p,dt,chaser){
    const b=this.ball,holder=this.byId(b.holder),hold=holder?.id===p.id;
    // Stagger the routes so teammates keep moving without marching in sync.
@@ -337,6 +347,7 @@ class DodgeGame {
      }
      this.steer(p,dx,dy,speed*.54,dt);return
    }
+   if(this.wantsSupport(p)&&this.random()<skill.support*dt)this.castSkill(p);
    if(chaser?.p===p&&dist(p,chaser.target)>3){
      dx=chaser.target.x-p.x;dy=chaser.target.y-p.y;speed*=LOOSE.chase
    }else if(b.state==='pass'&&b.target===p.id){
@@ -445,7 +456,7 @@ class DodgeGame {
    const wall=this.blockedBy(old);
    if(wall){
      wall.hp--;wall.flash=.3;this.shake=.14;this.addFx('impact',b.x,b.y-14,.4,{color:TEAM[wall.side?this.rival:this.team].effect,r:34});this.burst(b.x,b.y-12,'#f4ffd9',18);
-     this.float(b.x,b.y-34,wall.hp>0?'BLOCK!':'방패 파괴!','#e6f6a2');this.emit('block');this.drop(b.x-Math.cos(wall.angle)*14,b.y-Math.sin(wall.angle)*14);return
+     this.float(b.x,b.y-34,wall.hp>0?'BLOCK!':'방패 파괴!','#e6f6a2');this.emit(wall.hp>0?'block':'break');this.drop(b.x-Math.cos(wall.angle)*14,b.y-Math.sin(wall.angle)*14);return
    }
    // A ball thrown from the perimeter belongs to any teammate in the infield it touches.
    const thrower=this.byId(b.shooter),mate=p=>!!thrower?.outer&&thrower.side===b.owner&&p.side===b.owner&&!p.outer;
