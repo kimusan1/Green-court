@@ -15,7 +15,7 @@ test('ball carrier moves while charging then throws in direction',()=>{setup();l
 test('directional pass to exterior ally and control transfer',()=>{setup();let p=hold(1),q=g.byId(5);pos(p,320,125);pos(q,450,83);g.aim(q.x,q.y);assert.ok(g.pass(p));assert.equal(g.ball.target,q.id);steps(.6);assert.equal(g.ball.holder,q.id);assert.equal(g.selected,q.id);assert.equal(g.stats.passes,1)});
 test('exterior role cannot leave its lane, can hold and attack',()=>{setup();let p=hold(5);let x=p.x;g.press('ArrowRight');g.press('ArrowDown');steps(.4);assert.ok(p.x>x);assert.equal(p.y,p.bounds.t);g.releaseKey('ArrowRight');g.releaseKey('ArrowDown');g.press('Space');steps(.2);g.releaseKey('Space');assert.equal(g.ball.state,'shot')});
 test('outer players not eliminated and do not count toward round victory',()=>{setup();let s=g.byId(105);g.out(s);assert.ok(s.alive);for(const p of g.live(1))g.out(p);assert.equal(g.mode,'roundend');assert.equal(g.score[0],1);assert.equal(g.players.filter(p=>p.side===1&&p.outer&&p.alive).length,3)});
-test('catch window changes possession and counts',()=>{setup();let p=g.byId(0);g.choose(p.id);pos(p,210,220);g.ball.state='shot';g.ball.owner=1;g.ball.holder=null;g.ball.x=245;g.ball.y=220;g.ball.vx=-430;g.ball.vy=0;g.ball.ttl=1;g.ball.kickoff=false;g.press('KeyZ');g.releaseKey('KeyZ');steps(.12);assert.equal(g.ball.holder,0);assert.equal(g.stats.catches,1);assert.ok(p.alive)});
+test('catch window changes possession and counts',()=>{setup();let p=g.byId(0);g.choose(p.id);pos(p,210,220);g.ball.state='shot';g.ball.owner=1;g.ball.holder=null;g.ball.x=245;g.ball.y=220;g.ball.vx=-430;g.ball.vy=0;g.ball.ttl=1;g.ball.kickoff=false;g.press('Space');g.releaseKey('Space');steps(.12);assert.equal(g.ball.holder,0);assert.equal(g.stats.catches,1);assert.ok(p.alive)});
 test('hit eliminates an infield cat',()=>{setup();let p=g.byId(100);pos(p,520,220);p.cooldown=2;g.ball.state='shot';g.ball.owner=0;g.ball.holder=null;g.ball.x=495;g.ball.y=220;g.ball.vx=440;g.ball.vy=0;g.ball.ttl=1;steps(.09);assert.ok(!p.alive);assert.equal(g.stats.hits,1)});
 test('skill gauge charges passively and full attack triggers team and role effect',()=>{setup();let p=hold(1);p.gauge=99;steps(.8);assert.equal(p.gauge,100);g.attack(p,1);assert.equal(g.ball.skill,true);assert.equal(g.ball.kind,'power');assert.equal(g.ball.element,'불꽃');assert.ok(Math.hypot(g.ball.vx,g.ball.vy)>660);assert.ok(p.gauge<1);assert.equal(g.stats.skills,1)});
 test('eight individual skills apply mechanics correctly',()=>{for(let role=0;role<8;role++){setup(3,1);let p=hold(role),ally=g.players.find(q=>q.side===0&&q.id!==p.id);p.gauge=100;ally.gauge=10;g.attack(p,.5);assert.equal(g.ball.kind,ROLES[role].kind);assert.equal(g.ball.element,'바람');assert.ok(ally.gauge>=19);if(role===0||role===7)assert.ok(ally.gauge>=38);if(role===1)assert.ok(Math.hypot(g.ball.vx,g.ball.vy)>500);if(role===2)assert.equal(p.boost,5);if(role===3)assert.equal(p.shield,6);if(role===4)assert.equal(g.ball.radius,14);if(role===5)assert.equal(g.ball.radius,21);if(role===6){assert.equal(g.ball.pierce,1);assert.equal(g.ball.bounce,1)}}});
@@ -30,7 +30,7 @@ test('piercing shot can hit two enemies before becoming loose',()=>{setup(0,2);l
 test('stalled ball returns safely when only one inactive infield cat remains',()=>{setup(0,2);let p=g.byId(0);g.choose(0);for(let q of g.live(0))if(q!==p){q.alive=false};pos(p,215,210);g.drop(260,240);g.ball.looseTime=5.1;steps(3);assert.equal(g.ball.holder,p.id)});
 test('ordinary loose-ball pickup auto-selects the receiving teammate',()=>{setup();const recipient=g.byId(5);g.drop(recipient.x,recipient.y,0);steps(.025);assert.equal(g.ball.holder,5);assert.equal(g.selected,5);g.press('KeyC');assert.equal(g.selected,5);g.releaseKey('KeyC');g.attack(recipient,.2);g.switchPlayer();assert.notEqual(g.selected,5)});
 test('opponent pickup never changes selected friendly cat',()=>{setup();let old=g.selected;g.pick(g.byId(106));assert.equal(g.selected,old);assert.equal(g.ball.owner,1)});
-test('all five interactive tutorial tasks lead to completion, no match clock loss',()=>{g=new DodgeGame({random:rng()});g.beginTraining(0,1);assert.equal(g.training.step,0);g.press('ArrowRight');steps(.4);g.releaseKey('ArrowRight');assert.equal(g.training.step,1);g.press('ArrowRight');steps(.6);g.releaseKey('ArrowRight');assert.equal(g.training.step,2);g.press('KeyX');g.releaseKey('KeyX');steps(.6);assert.equal(g.training.step,3);assert.equal(g.active.gauge,100);g.press('Space');steps(.6);g.releaseKey('Space');steps(1);assert.equal(g.training.step,4);assert.equal(g.ball.state,'shot');let t=0;while(g.ball.x-g.active.x>30&&t++<300)steps(1/120);g.press('KeyZ');g.releaseKey('KeyZ');steps(.3);assert.equal(g.mode,'trainingend');assert.equal(g.training.step,5);assert.equal(g.remaining,90);g.start(0,1);assert.equal(g.training,null);assert.equal(g.countdown,2.6)});
+test('all five interactive tutorial tasks lead to completion, no match clock loss',()=>{g=new DodgeGame({random:rng()});g.beginTraining(0,1);assert.equal(g.training.step,0);g.press('ArrowRight');steps(.4);g.releaseKey('ArrowRight');assert.equal(g.training.step,1);g.press('ArrowRight');steps(.6);g.releaseKey('ArrowRight');assert.equal(g.training.step,2);g.press('KeyX');g.releaseKey('KeyX');steps(.6);assert.equal(g.training.step,3);assert.equal(g.active.gauge,100);g.press('KeyC');g.releaseKey('KeyC');steps(1);assert.equal(g.training.step,4);assert.equal(g.ball.state,'shot');let t=0;while(g.ball.x-g.active.x>30&&t++<300)steps(1/120);g.press('Space');g.releaseKey('Space');steps(.3);assert.equal(g.mode,'trainingend');assert.equal(g.training.step,5);assert.equal(g.remaining,90);g.start(0,1);assert.equal(g.training,null);assert.equal(g.countdown,2.6)});
 test('only the controlled cat stays still while holding, in both formats',()=>{
   for(const infieldCount of [2,5]){
     g=new DodgeGame({random:rng(),infieldCount});
@@ -47,5 +47,33 @@ test('only the controlled cat stays still while holding, in both formats',()=>{
       });
     }
   }
+});
+test('outside loose balls exclude infield pickup, pursuit and rescue',()=>{
+  for(const [x,y] of [[200,99],[200,349],[54,220],[746,220]]){
+    setup();const p=g.byId(x>400?100:0),q=project(p,x,y);
+    pos(p,q.x,q.y);g.drop(x,y,0);
+    assert.ok(g.seekBall().every(c=>!c||c.p.outer));
+    g.ball.looseTime=5.1;steps(.025);assert.notEqual(g.ball.holder,p.id);
+    for(let i=0;i<600&&g.ball.state==='loose';i++)g.update(1/120);
+    assert.ok(g.byId(g.ball.holder)?.outer);
+  }
+});
+test('Space catches without dash or throwing on release, Z only dashes',()=>{
+  setup();const p=g.active;g.press('Space');assert.ok(p.catchWindow>0);assert.equal(p.dash,0);
+  g.pick(p,'catch');g.releaseKey('Space');assert.equal(g.ball.holder,p.id);
+  for(const holding of [true,false]){
+    setup();if(holding)hold(1);g.press('KeyZ');assert.ok(g.active.dash>0);assert.equal(g.active.catchWindow,0);
+  }
+});
+test('X cycles live infield only, including from an exterior player',()=>{
+  setup();g.choose(5);g.byId(2).alive=false;
+  for(const id of [0,1,3,4,0]){g.press('KeyX');g.releaseKey('KeyX');assert.equal(g.selected,id)}
+});
+test('Space keeps a full gauge, C requires and spends it, aiming turns smoothly',()=>{
+  setup();const p=hold(0);p.dir=0;g.press('ArrowDown');steps(.025);
+  assert.ok(p.dir>0&&p.dir<Math.PI/2);
+  p.gauge=100;g.press('Space');g.releaseKey('Space');assert.equal(g.ball.skill,false);assert.equal(p.gauge,100);
+  hold(0);p.gauge=90;g.press('KeyC');g.releaseKey('KeyC');assert.equal(g.ball.holder,0);
+  p.gauge=100;g.press('KeyC');assert.ok(g.ball.skill);assert.equal(p.gauge,0);
 });
 console.log('All engine checks passed.');

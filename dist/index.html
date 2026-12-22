@@ -52,6 +52,10 @@ function roleBounds(side,role){
  throw new Error('Invalid exterior role');
 }
 function project(p,x,y){const b=p.bounds;return {x:clamp(x,b.l,b.r),y:clamp(y,b.t,b.b)}}
+function canCollect(p,b){
+ const outside=b.x<FIELD[0].l||b.x>FIELD[1].r||b.y<FIELD[0].t||b.y>FIELD[0].b;
+ return p.alive&&(outside?p.outer:(!b.kickoff||!p.outer))
+}
 function makeBall(x=400,y=224){return {x,y,prevX:x,prevY:y,vx:0,vy:0,state:'loose',holder:null,owner:null,shooter:null,target:null,ttl:0,lock:0,looseTime:0,returning:false,kickoff:true,charge:0,skill:false,kind:null,element:null,trail:[],pierce:0,bounce:0,hitIds:[],radius:12,trailClock:0}}
 class DodgeGame {
  constructor(opts={}){
@@ -94,7 +98,7 @@ class DodgeGame {
    if(this.mode!=='playing'||this.training)return;
    const held=this.byId(this.ball.holder);
    if(held?.side===0&&held.alive){if(held.id!==this.selected)this.choose(held.id);return}
-   const a=this.players.filter(p=>p.side===0&&p.alive),i=a.findIndex(p=>p.id===this.selected);if(a.length>1)this.choose(a[(i+1)%a.length].id)
+   const a=this.live(0),i=a.findIndex(p=>p.id===this.selected);if(a.length)this.choose(a[(i+1)%a.length].id)
  }
  inputVector(){const x=(this.keys.has('ArrowRight')||this.keys.has('KeyD')?1:0)-(this.keys.has('ArrowLeft')||this.keys.has('KeyA')?1:0),y=(this.keys.has('ArrowDown')||this.keys.has('KeyS')?1:0)-(this.keys.has('ArrowUp')||this.keys.has('KeyW')?1:0);return x||y?(this.viewPortrait?[y,-x]:[x,y]):this.touchVector}
  press(key){
@@ -102,16 +106,22 @@ class DodgeGame {
    if(key==='Escape'||key==='KeyP'){this.pause();return}
    if(this.mode!=='playing'||this.countdown>0)return;
    const p=this.active;if(!p)return;
-   if(/^Arrow|^Key[WASD]$/.test(key)){let [x,y]=this.inputVector();if(x||y){p.dir=Math.atan2(y,x);this.aimPointer=null}}
-   if(key==='Space'&&this.ball.holder===p.id){this.charging=true;this.charge=0}
-   if(key==='KeyX')this.pass(p);
+   const holding=this.ball.holder===p.id;
+   if(key==='Space'){
+     if(holding){this.charging=true;this.charge=0}
+     else if(p.cooldown<=0){p.catchWindow=.32;p.cooldown=1}
+   }
+   if(key==='KeyX')holding?this.pass(p):this.switchPlayer();
    if(key==='KeyZ')this.dodge(p);
-   if(key==='KeyC')this.switchPlayer();
+   if(key==='KeyC'&&holding){
+     if(p.gauge>=99.999)this.attack(p,1);
+     else this.float(p.x,p.y-35,'스킬 '+Math.floor(p.gauge)+'%','#fff1ad')
+   }
  }
  releaseKey(key){
    this.keys.delete(key);
    if(key==='Space'&&this.charging){
-     const p=this.active;if(this.mode==='playing'&&this.countdown<=0&&p&&this.ball.holder===p.id){this.attack(p,Math.max(.18,this.charge))}
+     const p=this.active;if(this.mode==='playing'&&this.countdown<=0&&p&&this.ball.holder===p.id){this.attack(p,Math.max(.18,this.charge),null,false)}
      this.charging=false;this.charge=0
    }
  }
@@ -120,7 +130,7 @@ class DodgeGame {
    if(!p?.alive)return;
    this.ball.state='held';this.ball.holder=p.id;this.ball.owner=p.side;this.ball.x=p.x;this.ball.y=p.y;this.ball.vx=this.ball.vy=0;this.ball.trail=[];this.ball.kickoff=false;this.ball.skill=false;this.ball.kind=null;this.ball.looseTime=0;this.ball.returning=false;p.hold=0;
    this.gain(p,kind==='catch'?32:kind==='pass'?15:10);
-   if(p.side===0){this.choose(p.id);if(this.keys.has('Space')){this.charging=true;this.charge=0}}
+   if(p.side===0)this.choose(p.id);
    if(kind==='catch'){p.catchWindow=0;if(p.side===0)this.stats.catches++;this.burst(p.x,p.y-14,'#e3f8c0',18);this.float(p.x,p.y-35,'NICE CATCH!','#ecffc5');this.emit('catch')}
    else if(kind==='pass'){if(p.side===0)this.stats.passes++;this.float(p.x,p.y-32,'PASS!','#daffc7');this.burst(p.x,p.y-8,'#cfedc8',7);this.emit('passReceive')}
    else this.emit('pickup');
@@ -131,17 +141,21 @@ class DodgeGame {
    const q=this.allies(p).map(q=>({q,score:((q.x-p.x)*dx+(q.y-p.y)*dy)/(dist(p,q)||1)*2.5-dist(p,q)/650})).sort((a,b)=>b.score-a.score)[0]?.q;
    if(!q)return false;return this.launch(p,q.x-p.x,q.y-p.y,.25,q)
  }
- attack(p,force=.3,aimDir=null){
+ attack(p,force=.3,aimDir=null,useSkill=true){
    if(!p||this.ball.holder!==p.id)return false;
    let a=aimDir===null?p.dir:aimDir,dx=Math.cos(a),dy=Math.sin(a);
    const closest=this.opponents(p).map(q=>({q,d:dist(p,q),angle:Math.abs(turn(a,Math.atan2(q.y-p.y,q.x-p.x)))})).filter(e=>e.angle<.25).sort((a,b)=>a.angle-b.angle||a.d-b.d)[0];
-   if(closest&&p.side===0&&aimDir===null){[dx,dy]=norm(closest.q.x-p.x,closest.q.y-p.y)}
-   return this.launch(p,dx,dy,force,null)
+   if(closest&&p.side===0&&aimDir===null){
+     const delta=turn(a,Math.atan2(closest.q.y-p.y,closest.q.x-p.x));
+     a+=delta*(1-(delta/.25)**2);
+     dx=Math.cos(a);dy=Math.sin(a)
+   }
+   return this.launch(p,dx,dy,force,null,useSkill)
  }
- launch(p,dx,dy,force,passTarget){
+ launch(p,dx,dy,force,passTarget,useSkill=true){
    if(this.ball.holder!==p.id)return false;
    let [nx,ny]=norm(dx,dy);if(!nx&&!ny){nx=p.side?-1:1;ny=0}
-   let b=this.ball,skill=!passTarget&&p.gauge>=99.999,kind=skill?ROLES[p.role].kind:null,team=this.teamInfo(p);
+   let b=this.ball,skill=useSkill&&!passTarget&&p.gauge>=99.999,kind=skill?ROLES[p.role].kind:null,team=this.teamInfo(p);
    let speed=passTarget?385:310+clamp(force,0,1)*235;
    b.skill=skill;b.kind=kind;b.element=skill?team.element:null;b.pierce=0;b.bounce=0;b.radius=12;b.hitIds=[];b.charge=force;b.target=passTarget?.id??null;b.ttl=passTarget?3.1:2.1;b.looseTime=0;b.returning=false;b.kickoff=false;b.trailClock=0;
    if(skill){p.gauge=0;if(p.side===0)this.stats.skills++;
@@ -162,9 +176,12 @@ class DodgeGame {
  }
  dodge(p){
    if(!p?.alive||p.cooldown>0)return false;
-   if(this.ball.holder===p.id)return false;
-   let [dx,dy]=this.inputVector();if(!dx&&!dy){dx=Math.cos(p.dir);dy=Math.sin(p.dir)}
-   [dx,dy]=norm(dx,dy);p.cooldown=1.0;p.catchWindow=.32;p.dash=.19;p.dashX=dx;p.dashY=dy;this.burst(p.x,p.y-4,'#d8f2d5',8);this.emit('dodge');return true
+   let [dx,dy]=this.inputVector();
+   if(p.outer){
+     if(p.bounds.axis==='x'){dy=0;dx=dx||(p.x<(p.bounds.l+p.bounds.r)/2?1:-1)}
+     else{dx=0;dy=dy||(p.y<(p.bounds.t+p.bounds.b)/2?1:-1)}
+   }if(!dx&&!dy){dx=Math.cos(p.dir);dy=Math.sin(p.dir)}
+   [dx,dy]=norm(dx,dy);p.cooldown=1.0;p.catchWindow=0;p.dash=.19;p.dashX=dx;p.dashY=dy;this.burst(p.x,p.y-4,'#d8f2d5',8);this.emit('dodge');return true
  }
  burst(x,y,color,n=8){for(let i=0;i<n;i++){const a=this.random()*Math.PI*2,v=22+this.random()*90;this.particles.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:.25+this.random()*.32,max:.57,color,size:1+Math.floor(this.random()*3)})}}
  float(x,y,text,color='#fff0b5'){this.floaters.push({x,y,text,color,life:.95})}
@@ -196,7 +213,7 @@ class DodgeGame {
  seekBall(){
    const b=this.ball;if(b.state!=='loose')return [null,null];
    return [0,1].map(side=>{
-     let choices=this.players.filter(p=>p.alive&&p.side===side&&p.id!==this.selected&&(!b.kickoff||!p.outer));
+     let choices=this.players.filter(p=>canCollect(p,b)&&p.side===side&&p.id!==this.selected);
      return choices.map(p=>{let target=project(p,b.x,b.y),miss=dist(target,b);return {p,target,score:dist(p,target)+miss*4,miss}}).filter(e=>e.miss<29).sort((a,b)=>a.score-b.score)[0]||null
    })
  }
@@ -266,15 +283,19 @@ class DodgeGame {
      p.px=p.x;p.py=p.y;if(!p.alive)continue;
      for(const k of ['catchWindow','dash','cooldown','boost','shield','slow','wind','stagger'])p[k]=Math.max(0,p[k]-dt);
      this.gain(p,(2.4+(len(p.vx,p.vy)>5?.4:0))*dt);
+     if(p.id===this.selected&&this.ball.holder===p.id){p.hold+=dt;if(this.charging)this.charge=Math.min(1,this.charge+dt*1.5);if(!this.training&&p.hold>8){this.attack(p,.25,null,false);this.charging=false;this.charge=0}}
      if(p.dash>0){this.steer(p,p.dashX,p.dashY,195,dt);continue}
      if(p.stagger>0){this.steer(p,0,0,0,dt);continue}
      if(p.id!==this.selected){if(this.training)this.steer(p,0,0,0,dt);else this.ai(p,dt,chasers[p.side]);continue}
      let [dx,dy]=this.inputVector();let holding=this.ball.holder===p.id;
-     if(dx||dy){p.dir=Math.atan2(dy,dx);this.aimPointer=null}
+     if(dx||dy){
+       const target=Math.atan2(dy,dx);
+       p.dir=holding?p.dir+turn(p.dir,target)*(1-Math.exp(-21*dt)):target;
+       this.aimPointer=null
+     }
      else if(holding&&this.aimPointer)p.dir=Math.atan2(this.aimPointer.y-p.y,this.aimPointer.x-p.x);
      let speed=(holding?91:116)*(p.boost>0?1.42:1)*(p.slow>0?.58:1);
      this.steer(p,dx,dy,speed,dt);
-     if(holding){p.hold+=dt;if(this.charging)this.charge=Math.min(1,this.charge+dt*1.5);if(!this.training&&p.hold>8){this.attack(p,.25);this.charging=false;this.charge=0}}
    }
    // Gentle separation only for players sharing a court or lane. Preserve all legal positions.
    for(let i=0;i<this.players.length;i++)for(let j=i+1;j<this.players.length;j++){
@@ -288,18 +309,18 @@ class DodgeGame {
    if(b.state==='loose'){
      b.lock=Math.max(0,b.lock-dt);b.looseTime+=dt;
      if(b.lock<=0){
-       const candidates=this.players.filter(p=>p.alive&&(!b.kickoff||!p.outer)&&(!this.training||this.training.step===1&&p.id===this.selected)&&dist(p,b)<26).sort((a,b2)=>dist(a,b)-dist(b2,b));
+       const candidates=this.players.filter(p=>canCollect(p,b)&&(!this.training||this.training.step===1&&p.id===this.selected)&&dist(p,b)<26).sort((a,b2)=>dist(a,b)-dist(b2,b));
        if(candidates.length){this.pick(candidates[0]);return}
      }
      // Rescue unreachable balls in the gaps between court and exterior lanes.
      if(!this.training&&b.looseTime>1.45){
-       let closest=this.players.filter(p=>p.alive&&(!b.kickoff||!p.outer)).map(p=>({p,goal:project(p,b.x,b.y)})).sort((a,c)=>dist(a.goal,b)-dist(c.goal,b))[0];
+       let closest=this.players.filter(p=>canCollect(p,b)).map(p=>({p,goal:project(p,b.x,b.y)})).sort((a,c)=>dist(a.goal,b)-dist(c.goal,b))[0];
        if(closest&&dist(closest.goal,b)>24){let [dx,dy]=norm(closest.goal.x-b.x,closest.goal.y-b.y);b.x+=dx*75*dt;b.y+=dy*75*dt;b.kickoff=false}
      }
      if(!this.training&&b.looseTime>5){
        // A stalled rally should never require the inactive last infield cat to chase a ball.
        // Roll toward the closest eligible cat so play continues without teleporting.
-       const q=this.players.filter(p=>p.alive&&(!b.kickoff||!p.outer)).sort((a,c)=>dist(a,b)-dist(c,b))[0];
+       const q=this.players.filter(p=>canCollect(p,b)).sort((a,c)=>dist(a,b)-dist(c,b))[0];
        if(q){if(!b.returning){b.returning=true;this.float(b.x,b.y-14,'BALL RETURN','#fff1ad')}
          const [dx,dy]=norm(q.x-b.x,q.y-b.y);b.x=clamp(b.x+dx*110*dt,BOUNDS.l,BOUNDS.r);b.y=clamp(b.y+dy*110*dt,BOUNDS.t,BOUNDS.b)}
      }
@@ -576,8 +597,8 @@ const lessons=[
  ['이동 연습','방향키 또는 손가락 드래그로 이동하세요.'],
  ['공 획득','공 가까이 이동하면 자동으로 잡습니다.'],
  ['패스 연습','아군을 탭하거나 방향을 맞추고 X를 누르세요.'],
- ['공격과 스킬','상대 코트를 길게 터치한 후 떼세요. PC는 Space.'],
- ['캐치 연습','공이 가까워질 때 내 선수 또는 빈 코트를 탭하세요. PC는 Z.']
+ ['공격과 스킬','PC는 C로 스킬, Space로 일반 슛. 터치는 길게 눌렀다 떼세요.'],
+ ['캐치 연습','공이 가까워질 때 내 선수 또는 빈 코트를 탭하세요. PC는 Space.']
 ];
 function markTutorialSeen(){tutorialSeen=true;try{window.localStorage?.setItem(TUTORIAL_KEY,'done')}catch{}}
  function beep(kind){
@@ -721,8 +742,29 @@ function match(){
  layout.court=court;c.imageSmoothingEnabled=false;rect(court.x-2,court.y-2,court.w+4,court.h+4,'#779b70');c.drawImage(world,court.x,court.y,court.w,court.h);
  if(g.mode!=='playing')dialog();
 }
+let keyboardHelp=false;
 function dialog(){
  const {width:w,height:h}=layout;buttons=[];rect(0,0,w,h,'#102b28ba');
+ if(g.mode==='paused'&&keyboardHelp){
+   const x=w/2-278,y=h/2-176;
+   panel(x,y,556,352,'#23483f',C.edge);
+   text('키보드 조작',w/2,y+29,22,C.cream,'center',true);
+   const rows=[
+     ['키','공격 · 공 보유','수비 · 공 없음'],
+     ['Space','던지기 · 길게 눌러 차지','타이밍 캐치'],
+     ['Z','대시','대시'],
+     ['X','패스','내야 선수 교대'],
+     ['C','스킬 던지기 · 100%','—']
+   ];
+   rows.forEach((row,i)=>{
+     const top=y+52+i*37;
+     if(i%2===0)rect(x+14,top,528,36,C.panel2);
+     row.forEach((label,j)=>text(label,x+[69,225,435][j],top+18,16,!i||!j?C.accent:C.cream,'center',true))
+   });
+   text('방향키 / WASD  이동·조준      P / Esc  일시정지·재개',w/2,y+266,15,C.cream,'center');
+   button('keyboardBack','정지 메뉴로 돌아가기',x+16,y+296,524,40,()=>{keyboardHelp=false;focusId='keyboard'},false,true);
+   return
+ }
  let title,detail,primary,action;
  if(g.mode==='paused'){title='잠깐 쉬어가기';detail='경기 상태를 그대로 유지합니다.';primary='계속하기';action=pause}
  else if(g.mode==='trainingend'){markTutorialSeen();title='튜토리얼 완료!';detail='이제 경기에 도전하세요.';primary='경기 시작';action=completeTraining}
@@ -730,7 +772,9 @@ function dialog(){
  else{title=TEAM[g.score[0]===2?g.team:g.rival].name+' 승리!';detail=g.score.join(' : ')+' · 공격 '+g.stats.hits+' / 캐치 '+g.stats.catches+' / 패스 '+g.stats.passes;primary='다시 경기';action=()=>beginMatch(g.rival)}
  const dw=Math.min(w-30,400),dh=194,x=(w-dw)/2,y=(h-dh)/2;panel(x,y,dw,dh,'#31564a','#d1e5a4');
  text(title,w/2,y+39,24,C.cream,'center',true,dw-24);text(detail,w/2,y+80,14,C.muted,'center',false,dw-24);
- button('dialogPrimary',primary,x+12,y+116,dw-24,35,action,false,true);button('dialogSecondary','팀 선택',x+12,y+156,dw-24,28,showLobby);
+ button('dialogPrimary',primary,x+12,y+116,dw-24,35,action,false,true);const paused=g.mode==='paused';
+ if(paused)button('keyboard','키보드',x+12,y+156,dw/2-16,28,()=>{keyboardHelp=true;focusId='keyboardBack'});
+ button('dialogSecondary','팀 선택',paused?x+dw/2+4:x+12,y+156,paused?dw/2-16:dw-24,28,showLobby);
 }
 function refresh(force=false){
  resize();buttons=[];const l=layout;
@@ -775,13 +819,15 @@ canvas.addEventListener('pointerup',e=>{
   if(ally?.alive&&ally.id!==p.id)g.launch(p,ally.x-p.x,ally.y-p.y,.25,ally);
   else if(!ally){g.aim(x,y);g.attack(p,Math.max(.18,g.charge))}
   g.charging=false;g.charge=0
- }else if(!t.held&&g.ball.holder!==p.id){if(!g.training&&ally?.alive&&ally.id!==p.id)g.choose(ally.id);else g.dodge(p)}
+ }else if(!t.held&&g.ball.holder!==p.id){if(!g.training&&ally?.alive&&ally.id!==p.id)g.choose(ally.id);else if(g.dodge(p))p.catchWindow=.32}
  else if(t.charged){g.charging=false;g.charge=0}
 });
 for(const ev of ['pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>{if(gesture?.id===e.pointerId||pressed?.pointerId===e.pointerId)cancelGesture()});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 const supported=new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD','Space','KeyX','KeyZ','KeyC','Escape','KeyP']);
 window.addEventListener('keydown',e=>{
+ if(e.repeat&&supported.has(e.code)){e.preventDefault();return}
+ if(keyboardHelp&&(e.code==='Escape'||e.code==='KeyP')){e.preventDefault();keyboardHelp=false;focusId='keyboard';refresh();return}
  if(e.code==='Tab'&&buttons.length){e.preventDefault();let i=buttons.findIndex(b=>b.id===focusId);i=(i+(e.shiftKey?-1:1)+buttons.length)%buttons.length;focusId=buttons[i].id;canvas.setAttribute('aria-label',buttons[i].label);return}
  if((e.code==='Enter'||e.code==='Space'&&g.mode!=='playing')&&focusId){const b=buttons.find(b=>b.id===focusId);if(b){e.preventDefault();b.action();refresh();return}}
  if(supported.has(e.code)&&g.mode!=='menu'){e.preventDefault();g.press(e.code);refresh()}

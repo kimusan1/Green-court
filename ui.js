@@ -16,8 +16,8 @@ const lessons=[
  ['이동 연습','방향키 또는 손가락 드래그로 이동하세요.'],
  ['공 획득','공 가까이 이동하면 자동으로 잡습니다.'],
  ['패스 연습','아군을 탭하거나 방향을 맞추고 X를 누르세요.'],
- ['공격과 스킬','상대 코트를 길게 터치한 후 떼세요. PC는 Space.'],
- ['캐치 연습','공이 가까워질 때 내 선수 또는 빈 코트를 탭하세요. PC는 Z.']
+ ['공격과 스킬','PC는 C로 스킬, Space로 일반 슛. 터치는 길게 눌렀다 떼세요.'],
+ ['캐치 연습','공이 가까워질 때 내 선수 또는 빈 코트를 탭하세요. PC는 Space.']
 ];
 function markTutorialSeen(){tutorialSeen=true;try{window.localStorage?.setItem(TUTORIAL_KEY,'done')}catch{}}
  function beep(kind){
@@ -161,8 +161,29 @@ function match(){
  layout.court=court;c.imageSmoothingEnabled=false;rect(court.x-2,court.y-2,court.w+4,court.h+4,'#779b70');c.drawImage(world,court.x,court.y,court.w,court.h);
  if(g.mode!=='playing')dialog();
 }
+let keyboardHelp=false;
 function dialog(){
  const {width:w,height:h}=layout;buttons=[];rect(0,0,w,h,'#102b28ba');
+ if(g.mode==='paused'&&keyboardHelp){
+   const x=w/2-278,y=h/2-176;
+   panel(x,y,556,352,'#23483f',C.edge);
+   text('키보드 조작',w/2,y+29,22,C.cream,'center',true);
+   const rows=[
+     ['키','공격 · 공 보유','수비 · 공 없음'],
+     ['Space','던지기 · 길게 눌러 차지','타이밍 캐치'],
+     ['Z','대시','대시'],
+     ['X','패스','내야 선수 교대'],
+     ['C','스킬 던지기 · 100%','—']
+   ];
+   rows.forEach((row,i)=>{
+     const top=y+52+i*37;
+     if(i%2===0)rect(x+14,top,528,36,C.panel2);
+     row.forEach((label,j)=>text(label,x+[69,225,435][j],top+18,16,!i||!j?C.accent:C.cream,'center',true))
+   });
+   text('방향키 / WASD  이동·조준      P / Esc  일시정지·재개',w/2,y+266,15,C.cream,'center');
+   button('keyboardBack','정지 메뉴로 돌아가기',x+16,y+296,524,40,()=>{keyboardHelp=false;focusId='keyboard'},false,true);
+   return
+ }
  let title,detail,primary,action;
  if(g.mode==='paused'){title='잠깐 쉬어가기';detail='경기 상태를 그대로 유지합니다.';primary='계속하기';action=pause}
  else if(g.mode==='trainingend'){markTutorialSeen();title='튜토리얼 완료!';detail='이제 경기에 도전하세요.';primary='경기 시작';action=completeTraining}
@@ -170,7 +191,9 @@ function dialog(){
  else{title=TEAM[g.score[0]===2?g.team:g.rival].name+' 승리!';detail=g.score.join(' : ')+' · 공격 '+g.stats.hits+' / 캐치 '+g.stats.catches+' / 패스 '+g.stats.passes;primary='다시 경기';action=()=>beginMatch(g.rival)}
  const dw=Math.min(w-30,400),dh=194,x=(w-dw)/2,y=(h-dh)/2;panel(x,y,dw,dh,'#31564a','#d1e5a4');
  text(title,w/2,y+39,24,C.cream,'center',true,dw-24);text(detail,w/2,y+80,14,C.muted,'center',false,dw-24);
- button('dialogPrimary',primary,x+12,y+116,dw-24,35,action,false,true);button('dialogSecondary','팀 선택',x+12,y+156,dw-24,28,showLobby);
+ button('dialogPrimary',primary,x+12,y+116,dw-24,35,action,false,true);const paused=g.mode==='paused';
+ if(paused)button('keyboard','키보드',x+12,y+156,dw/2-16,28,()=>{keyboardHelp=true;focusId='keyboardBack'});
+ button('dialogSecondary','팀 선택',paused?x+dw/2+4:x+12,y+156,paused?dw/2-16:dw-24,28,showLobby);
 }
 function refresh(force=false){
  resize();buttons=[];const l=layout;
@@ -215,13 +238,15 @@ canvas.addEventListener('pointerup',e=>{
   if(ally?.alive&&ally.id!==p.id)g.launch(p,ally.x-p.x,ally.y-p.y,.25,ally);
   else if(!ally){g.aim(x,y);g.attack(p,Math.max(.18,g.charge))}
   g.charging=false;g.charge=0
- }else if(!t.held&&g.ball.holder!==p.id){if(!g.training&&ally?.alive&&ally.id!==p.id)g.choose(ally.id);else g.dodge(p)}
+ }else if(!t.held&&g.ball.holder!==p.id){if(!g.training&&ally?.alive&&ally.id!==p.id)g.choose(ally.id);else if(g.dodge(p))p.catchWindow=.32}
  else if(t.charged){g.charging=false;g.charge=0}
 });
 for(const ev of ['pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>{if(gesture?.id===e.pointerId||pressed?.pointerId===e.pointerId)cancelGesture()});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 const supported=new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD','Space','KeyX','KeyZ','KeyC','Escape','KeyP']);
 window.addEventListener('keydown',e=>{
+ if(e.repeat&&supported.has(e.code)){e.preventDefault();return}
+ if(keyboardHelp&&(e.code==='Escape'||e.code==='KeyP')){e.preventDefault();keyboardHelp=false;focusId='keyboard';refresh();return}
  if(e.code==='Tab'&&buttons.length){e.preventDefault();let i=buttons.findIndex(b=>b.id===focusId);i=(i+(e.shiftKey?-1:1)+buttons.length)%buttons.length;focusId=buttons[i].id;canvas.setAttribute('aria-label',buttons[i].label);return}
  if((e.code==='Enter'||e.code==='Space'&&g.mode!=='playing')&&focusId){const b=buttons.find(b=>b.id===focusId);if(b){e.preventDefault();b.action();refresh();return}}
  if(supported.has(e.code)&&g.mode!=='menu'){e.preventDefault();g.press(e.code);refresh()}

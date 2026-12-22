@@ -23,7 +23,7 @@ assert.equal(state().ui.buttons.filter(b=>/^team\d$/.test(b.id)).length,4);
 click('team2');assert.equal(state().ui.chosenTeam,2);click('levelhard');click('start');assert.equal(state().team,2);assert.equal(state().level,'hard');assert.equal(state().training.step,0);assert.equal(state().players.length,16);
 click('trainingSkip');assert.equal(state().training,null);assert.equal(storage.get('greenCourtTutorial:v2.1'),'done');step(2700);
 let p=state().players.find(p=>p.id===state().selected);down('ArrowRight');step(300);up('ArrowRight');assert.ok(state().players.find(q=>q.id===p.id).x>p.x+15);
-down('Escape');assert.equal(state().mode,'paused');click('dialogPrimary');assert.equal(state().mode,'playing');
+down('Escape');assert.equal(state().mode,'paused');click('keyboard');assert.equal(state().mode,'paused');click('keyboardBack');click('dialogPrimary');assert.equal(state().mode,'playing');
 click('home');click('format2');click('levelnormal');click('start');assert.equal(state().players.length,10);step(2700);
 p=state().players.find(p=>p.id===state().selected);touch('pointerdown',300,200);touch('pointermove',300,245);step(300);touch('pointerup',300,245);assert.ok(state().players.find(q=>q.id===p.id).y>p.y+10);
 touch('pointerdown',300,200);touch('pointermove',300,165);step(100);touch('pointercancel',300,165);step(350);assert.ok(Math.abs(state().players.find(q=>q.id===state().selected).vy)<5);
