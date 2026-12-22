@@ -14,20 +14,22 @@ const state=()=>window.getGameState(),step=ms=>{for(let i=0;i<Math.ceil(ms/16.67
 const event=(type,x,y,pointerType='touch')=>events.get(type)({pointerId:1,pointerType,clientX:x,clientY:y,preventDefault(){}});
 const screen=(x,y)=>{const s=state(),l=s.ui,r=canvas.getBoundingClientRect(),sx=l.ox+x*l.scale,sy=l.oy+y*l.scale;return s.forcedLandscape?[r.left+l.screenWidth-sy,r.top+sx]:[r.left+sx,r.top+sy]};
 function click(id){const b=state().ui.buttons.find(b=>b.id===id);assert.ok(b,'Missing Canvas hit region '+id);const [x,y]=screen(b.x+b.w/2,b.y+b.h/2);event('pointerdown',x,y);event('pointerup',x,y)}
+// Leaving a match goes through the pause dialog, so one stray tap cannot end it.
+function goHome(){click('pause');assert.equal(state().mode,'paused');click('dialogSecondary');assert.equal(state().mode,'menu')}
 function touch(type,x,y){const r=state().ui.court;event(type,...screen(r.x+x*r.w/800,r.y+y*r.h/450))}
 const down=code=>windowEvents.get('keydown')({code,preventDefault(){}}),up=code=>windowEvents.get('keyup')({code,preventDefault(){}});
 function resize(w,h,top=0){viewport.width=w;viewport.height=h;viewport.offsetTop=top;viewportEvents.get('resize')()}
 function checkFit(){const s=state(),l=s.ui,r=l.court;assert.ok(r.w>200&&r.h>100);assert.ok(r.x>=0&&r.y>=0&&r.x+r.w<=l.width+.001&&r.y+r.h<=l.height+.001);assert.equal(canvas.width,l.screenWidth);assert.equal(canvas.height,l.screenHeight);for(const b of l.buttons)assert.ok(b.x>=0&&b.y>=0&&b.x+b.w<=l.width+.001&&b.y+b.h<=l.height+.001,'out-of-bounds '+b.id)}
 assert.equal((markup.match(/<canvas\b/g)||[]).length,1);assert.ok(!/<(?:button|div|section|header|footer|nav|input|dialog)\b/i.test(markup));
 assert.equal(state().ui.buttons.filter(b=>/^team\d$/.test(b.id)).length,4);
-click('team2');assert.equal(state().ui.chosenTeam,2);click('levelhard');click('start');assert.equal(state().team,2);assert.equal(state().level,'hard');assert.equal(state().training.step,0);assert.equal(state().players.length,16);
+click('role3');assert.equal(state().mode,'menu');click('team2');assert.equal(state().ui.chosenTeam,2);click('levelhard');click('start');assert.equal(state().team,2);assert.equal(state().level,'hard');assert.equal(state().training.step,0);assert.equal(state().players.length,16);
 click('trainingSkip');assert.equal(state().training,null);assert.equal(storage.get('greenCourtTutorial:v2.1'),'done');step(2700);
 let p=state().players.find(p=>p.id===state().selected);down('ArrowRight');step(300);up('ArrowRight');assert.ok(state().players.find(q=>q.id===p.id).x>p.x+15);
 down('Escape');assert.equal(state().mode,'paused');click('keyboard');assert.equal(state().mode,'paused');click('keyboardBack');click('dialogPrimary');assert.equal(state().mode,'playing');
-click('home');click('format2');click('levelnormal');click('start');assert.equal(state().players.length,10);step(2700);
+goHome();click('format2');click('levelnormal');click('start');assert.equal(state().players.length,10);step(2700);
 p=state().players.find(p=>p.id===state().selected);touch('pointerdown',300,200);touch('pointermove',300,245);step(300);touch('pointerup',300,245);assert.ok(state().players.find(q=>q.id===p.id).y>p.y+10);
 touch('pointerdown',300,200);touch('pointermove',300,165);step(100);touch('pointercancel',300,165);step(350);assert.ok(Math.abs(state().players.find(q=>q.id===state().selected).vy)<5);
-click('home');resize(390,740);assert.equal(state().forcedLandscape,false);click('tutorial');assert.equal(state().forcedLandscape,true);checkFit();
+goHome();resize(390,740);assert.equal(state().forcedLandscape,false);click('tutorial');assert.equal(state().forcedLandscape,true);checkFit();
 touch('pointerdown',200,200);touch('pointermove',245,200);step(450);touch('pointerup',245,200);assert.equal(state().training.step,1);
 p=state().players.find(p=>p.id===state().selected);let b=state().ball;
 touch('pointerdown',200,200);touch('pointermove',200+b.x-p.x,200+b.y-p.y);step(800);touch('pointerup',240,200);assert.equal(state().training.step,2);
@@ -40,6 +42,6 @@ for(let i=0;i<200&&state().training.step===4;i++){let s=state(),p=s.players.find
 assert.equal(state().training.step,5);assert.equal(state().mode,'trainingend');click('dialogPrimary');assert.equal(state().mode,'playing');
 resize(390,620,12);assert.equal(state().forcedLandscape,true);checkFit();assert.equal(canvas.style.top,'12px');step(3000);assert.equal(state().countdown,0);
 const remaining=state().remaining;resize(844,390);assert.equal(state().forcedLandscape,false);checkFit();step(1000);assert.ok(state().remaining<remaining);
-click('home');down('Tab');assert.ok(canvas.attrs['aria-label']);down('Enter');assert.equal(state().mode,'menu');
+goHome();down('Tab');assert.ok(canvas.attrs['aria-label']);down('Enter');assert.equal(state().mode,'menu');
 canvas.toBuffer('image/png');
 console.log('PASS Canvas UI: single surface, menu, difficulty, pause, touch tutorial (all 5 stages), rotated pointer mapping, visual viewport offset, native landscape, court bounds, keyboard focus.');

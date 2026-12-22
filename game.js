@@ -480,19 +480,6 @@ function makeScenery(c,teamA,teamB){
  for(let x of [-13,778])for(let j=0;j<7;j++){let y=94+j*48;px(c,x,y,35,35,'#547a52');px(c,x+3,y+1,29,30,'#759c64');for(let i=0;i<9;i++){let a=x+5+rand()*24,b=y+4+rand()*25;px(c,a,b,4,3,['#ebc17e','#ffe4a8','#c3d99c','#d59687'][i%4]);px(c,a+1,b+1,2,1,'#75965b')}}
  px(c,0,407,W,43,'#567d58');for(let x=-5;x<W;x+=24){let y=420+rand()*8;px(c,x,y,26,25,'#41694d');px(c,x+3,y-6,20,26,'#6c995e');px(c,x+8,y-8,12,22,'#86ac64');px(c,x+11,y-3,5,5,'#aac586')}
 }
-function drawPortrait(canvas,team,role=0){
- const c=canvas.getContext('2d');c.imageSmoothingEnabled=false;c.clearRect(0,0,canvas.width,canvas.height);const w=canvas.width,h=canvas.height;
- px(c,0,0,w,h,'#2a464b');px(c,2,2,w-4,h-4,team.shade);px(c,3,3,w-6,h-6,team.color);for(let i=0;i<w;i+=7)px(c,i,3,2,h-6,team.light+'30');
- const scale=Math.min(w/38,h/47);ellipse(c,w/2,h*.89,11*scale,3*scale,'#243f3b66');catSprite(c,w/2,h*.88,team,role,Math.PI/2,0,false,scale,{portrait:true})
-}
-function drawHero(canvas){
- const c=canvas.getContext('2d');c.imageSmoothingEnabled=false;const w=canvas.width,h=canvas.height;px(c,0,0,w,h,'#85a966');px(c,0,0,w,35,'#4a7357');
- for(let i=0;i<9;i++){let x=i*38-6;px(c,x,4,32,32,'#38674d');px(c,x+4,0,24,30,'#5b8b57');px(c,x+12,6,12,21,'#78a262')}
- for(let x=0;x<w;x+=23)px(c,x,35,11,h-35,'#789f60');px(c,8,39,w-16,2,'#e9e7b1');px(c,8,129,w-16,2,'#e9e7b1');px(c,8,39,2,92,'#e9e7b1');px(c,w-10,39,2,92,'#e9e7b1');px(c,159,40,2,90,'#e9e7b1');ellipse(c,160,87,23,15,null,'#e9e7b1',1);
- const sprites=[{x:43,y:95,t:0,r:1,d:0,s:.96},{x:94,y:123,t:2,r:3,d:0,s:1.06},{x:244,y:100,t:1,r:0,d:Math.PI,s:1.08},{x:286,y:125,t:3,r:4,d:Math.PI,s:.95}];
- for(const p of sprites){ellipse(c,p.x,p.y+2,13*p.s,4*p.s,'#294d3c55');catSprite(c,p.x,p.y,TEAM[p.t],p.r,p.d,0,false,p.s,{})}
- poly(c,[[133,77],[151,82],[171,84],[182,86],[170,90],[149,87]],'#ffe3a2aa');ellipse(c,189,87,6,6,'#f3b660','#704f44',1);px(c,185,83,4,2,'#fff2c0');
-}
 class Renderer{
  constructor(canvas,game){this.canvas=canvas;this.c=canvas.getContext('2d');this.c.imageSmoothingEnabled=false;this.game=game;this.bg=document.createElement('canvas');this.bg.width=W;this.bg.height=H;this.teamKey=''}
  draw(alpha=1){
@@ -527,9 +514,7 @@ class Renderer{
    }
    this.ball(alpha,portrait);
    for(const p of g.particles){const v=viewPoint(p.x,p.y,portrait);px(c,v.x,v.y,p.size,p.size,p.color)}
-   for(const f of g.floaters){const v=viewPoint(f.x,f.y,portrait);label(c,f.text,v.x,v.y,f.color,12)}
    if(g.flash>0){c.fillStyle='#ffdbbd22';c.fillRect(0,0,this.canvas.width,this.canvas.height)}
-   if(g.mode==='playing'&&g.countdown>0){const center=this.canvas.width/2,top=portrait?this.canvas.height/2-36:111;label(c,g.countdown>.55?Math.ceil(g.countdown-.55):'GO!',center,top,'#fff0a9',32);label(c,'GET THE BALL',center,top+15,'#f6e8bb',10)}
    c.restore()
  }
  ball(alpha,portrait=false){

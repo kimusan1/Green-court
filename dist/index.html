@@ -3,12 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#183b35">
+<meta name="theme-color" content="#2c7a4c">
 <title>GREEN COURT · 냥볼 리그</title>
 <style>
 /* Boot surface only. All visual UI is rendered by the game's Canvas scene. */
+:root{--safe-top:env(safe-area-inset-top,0px);--safe-right:env(safe-area-inset-right,0px);--safe-bottom:env(safe-area-inset-bottom,0px);--safe-left:env(safe-area-inset-left,0px)}
 *{box-sizing:border-box}
-html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none;background:#142e2c}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none;background:#12261d}
 canvas{display:block;position:fixed;top:0;left:0;width:100%;height:100%;outline:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 </style>
 </head>
@@ -497,19 +498,6 @@ function makeScenery(c,teamA,teamB){
  for(let x of [-13,778])for(let j=0;j<7;j++){let y=94+j*48;px(c,x,y,35,35,'#547a52');px(c,x+3,y+1,29,30,'#759c64');for(let i=0;i<9;i++){let a=x+5+rand()*24,b=y+4+rand()*25;px(c,a,b,4,3,['#ebc17e','#ffe4a8','#c3d99c','#d59687'][i%4]);px(c,a+1,b+1,2,1,'#75965b')}}
  px(c,0,407,W,43,'#567d58');for(let x=-5;x<W;x+=24){let y=420+rand()*8;px(c,x,y,26,25,'#41694d');px(c,x+3,y-6,20,26,'#6c995e');px(c,x+8,y-8,12,22,'#86ac64');px(c,x+11,y-3,5,5,'#aac586')}
 }
-function drawPortrait(canvas,team,role=0){
- const c=canvas.getContext('2d');c.imageSmoothingEnabled=false;c.clearRect(0,0,canvas.width,canvas.height);const w=canvas.width,h=canvas.height;
- px(c,0,0,w,h,'#2a464b');px(c,2,2,w-4,h-4,team.shade);px(c,3,3,w-6,h-6,team.color);for(let i=0;i<w;i+=7)px(c,i,3,2,h-6,team.light+'30');
- const scale=Math.min(w/38,h/47);ellipse(c,w/2,h*.89,11*scale,3*scale,'#243f3b66');catSprite(c,w/2,h*.88,team,role,Math.PI/2,0,false,scale,{portrait:true})
-}
-function drawHero(canvas){
- const c=canvas.getContext('2d');c.imageSmoothingEnabled=false;const w=canvas.width,h=canvas.height;px(c,0,0,w,h,'#85a966');px(c,0,0,w,35,'#4a7357');
- for(let i=0;i<9;i++){let x=i*38-6;px(c,x,4,32,32,'#38674d');px(c,x+4,0,24,30,'#5b8b57');px(c,x+12,6,12,21,'#78a262')}
- for(let x=0;x<w;x+=23)px(c,x,35,11,h-35,'#789f60');px(c,8,39,w-16,2,'#e9e7b1');px(c,8,129,w-16,2,'#e9e7b1');px(c,8,39,2,92,'#e9e7b1');px(c,w-10,39,2,92,'#e9e7b1');px(c,159,40,2,90,'#e9e7b1');ellipse(c,160,87,23,15,null,'#e9e7b1',1);
- const sprites=[{x:43,y:95,t:0,r:1,d:0,s:.96},{x:94,y:123,t:2,r:3,d:0,s:1.06},{x:244,y:100,t:1,r:0,d:Math.PI,s:1.08},{x:286,y:125,t:3,r:4,d:Math.PI,s:.95}];
- for(const p of sprites){ellipse(c,p.x,p.y+2,13*p.s,4*p.s,'#294d3c55');catSprite(c,p.x,p.y,TEAM[p.t],p.r,p.d,0,false,p.s,{})}
- poly(c,[[133,77],[151,82],[171,84],[182,86],[170,90],[149,87]],'#ffe3a2aa');ellipse(c,189,87,6,6,'#f3b660','#704f44',1);px(c,185,83,4,2,'#fff2c0');
-}
 class Renderer{
  constructor(canvas,game){this.canvas=canvas;this.c=canvas.getContext('2d');this.c.imageSmoothingEnabled=false;this.game=game;this.bg=document.createElement('canvas');this.bg.width=W;this.bg.height=H;this.teamKey=''}
  draw(alpha=1){
@@ -544,9 +532,7 @@ class Renderer{
    }
    this.ball(alpha,portrait);
    for(const p of g.particles){const v=viewPoint(p.x,p.y,portrait);px(c,v.x,v.y,p.size,p.size,p.color)}
-   for(const f of g.floaters){const v=viewPoint(f.x,f.y,portrait);label(c,f.text,v.x,v.y,f.color,12)}
    if(g.flash>0){c.fillStyle='#ffdbbd22';c.fillRect(0,0,this.canvas.width,this.canvas.height)}
-   if(g.mode==='playing'&&g.countdown>0){const center=this.canvas.width/2,top=portrait?this.canvas.height/2-36:111;label(c,g.countdown>.55?Math.ceil(g.countdown-.55):'GO!',center,top,'#fff0a9',32);label(c,'GET THE BALL',center,top+15,'#f6e8bb',10)}
    c.restore()
  }
  ball(alpha,portrait=false){
@@ -580,25 +566,25 @@ if(typeof module!=='undefined'&&module.exports)module.exports={DodgeGame,TEAM,RO
 </script>
 <script>
 'use strict';
-/* GREEN COURT v3.0: Canvas scene graph, hit regions and touch coordinate transforms.
+/* GREEN COURT v3.1: Canvas scene graph, hit regions and touch coordinate transforms.
    The DOM is only a bootstrap surface; no HTML menus, buttons, HUD or dialog. */
 (()=>{
 const canvas=document.getElementById('game'),c=canvas.getContext('2d'),g=new DodgeGame({infieldCount:5});
 const surface=(w,h)=>{const a=document.createElement('canvas');a.width=w;a.height=h;return a};
-const world=surface(W,H),hero=surface(320,144),renderer=new Renderer(world,g);
-drawHero(hero);
-const portraits=TEAM.map(t=>ROLES.map((_,i)=>{const a=surface(56,56);drawPortrait(a,t,i);return a}));
-const C={background:'#142e2c',panel:'#24463e',panel2:'#30564a',edge:'#537765',cream:'#f8edc9',muted:'#b6cdb1',dark:'#193b34',accent:'#d6eaa4',ink:'#193b34'};
-let chosenTeam=0,chosenFormat=5,difficulty='normal',sound=false,audio=null,tutorialSeen=false;
-let layout={},buttons=[],focusId='',pressed=null,gesture=null,last=performance.now(),acc=0,lastViewport='',forcedLandscape=false;
+const world=surface(W,H),glow=surface(32,18),renderer=new Renderer(world,g);
+const C={ink:'#12261d',sub:'#56685d',surface:'#ffffff',soft:'#ebf1ea',softDown:'#d9e4d8',line:'#d3ded3',grass:'#2c7a4c',grassAlt:'#297347',chalk:'#ffffff',onGrass:'#e2f3e2',hud:'#10231beb',hudLine:'#ffffff24',hudSub:'#b9cdbf',primary:'#ff9a4d',primaryDown:'#ee8434',warn:'#ffb057'};
+let chosenTeam=0,chosenFormat=5,chosenRole=0,difficulty='normal',sound=false,audio=null,tutorialSeen=false;
+let layout={},buttons=[],focusId='',hoverId='',pressed=null,gesture=null,last=performance.now(),acc=0,lastViewport='',forcedLandscape=false,glowKey='';
 const STEP=1/120,TUTORIAL_KEY='greenCourtTutorial:v2.1';
 try{tutorialSeen=window.localStorage?.getItem(TUTORIAL_KEY)==='done'}catch{}
+const reducedMotion=()=>!!window.matchMedia?.('(prefers-reduced-motion:reduce)')?.matches;
+// [title, keyboard hint, touch hint]
 const lessons=[
- ['이동 연습','방향키 또는 손가락 드래그로 이동하세요.'],
- ['공 획득','공 가까이 이동하면 자동으로 잡습니다.'],
- ['패스 연습','아군을 탭하거나 방향을 맞추고 X를 누르세요.'],
- ['공격과 스킬','PC는 C로 스킬, Space로 일반 슛. 터치는 길게 눌렀다 떼세요.'],
- ['캐치 연습','공이 가까워질 때 내 선수 또는 빈 코트를 탭하세요. PC는 Space.']
+ ['이동','방향키나 WASD로 움직여 보세요','코트를 드래그해 움직여 보세요'],
+ ['공 줍기','공에 가까이 가면 자동으로 잡아요','공 쪽으로 드래그하면 자동으로 잡아요'],
+ ['패스','아군 쪽을 향하고 X를 누르세요','패스할 아군을 탭하세요'],
+ ['스킬 공격','상대를 향하고 C를 누르세요','상대 코트를 길게 눌렀다 떼세요'],
+ ['캐치','공이 닿기 직전에 Space를 누르세요','공이 닿기 직전에 내 선수를 탭하세요']
 ];
 function markTutorialSeen(){tutorialSeen=true;try{window.localStorage?.setItem(TUTORIAL_KEY,'done')}catch{}}
  function beep(kind){
@@ -608,181 +594,287 @@ function markTutorialSeen(){tutorialSeen=true;try{window.localStorage?.setItem(T
      const o=audio.createOscillator(),v=audio.createGain(),n=audio.currentTime;o.type=m[3];o.frequency.setValueAtTime(m[0],n);o.frequency.exponentialRampToValueAtTime(m[1],n+m[2]);v.gain.setValueAtTime(.045,n);v.gain.exponentialRampToValueAtTime(.0001,n+m[2]);o.connect(v);v.connect(audio.destination);o.start(n);o.stop(n+m[2])
    }catch(e){}
  }
+/* ---------- Drawing primitives ---------- */
 function rect(x,y,w,h,color){c.fillStyle=color;c.fillRect(x,y,w,h)}
-function panel(x,y,w,h,fill=C.panel,border=C.edge){
- rect(x+3,y+4,w,h,'#0f2725');rect(x,y,w,h,border);rect(x+2,y+2,w-4,h-4,fill);
- rect(x+3,y+3,w-6,2,'#ffffff12');
+function roundPath(x,y,w,h,r){
+ r=Math.max(0,Math.min(r,w/2,h/2));c.beginPath();c.moveTo(x+r,y);
+ c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()
 }
-function text(t,x,y,size=16,color=C.cream,align='left',bold=false,max=undefined){
- c.font=(bold?'700 ':'500 ')+size+'px system-ui, sans-serif';c.textAlign=align;c.textBaseline='middle';c.fillStyle=color;
- if(max!==undefined)c.fillText(String(t),x,y,Math.max(1,max));else c.fillText(String(t),x,y);
+function box(x,y,w,h,r,fill,stroke=null,line=1){
+ roundPath(x,y,w,h,r);if(fill){c.fillStyle=fill;c.fill()}
+ if(stroke){c.strokeStyle=stroke;c.lineWidth=line;c.stroke()}
 }
-function wrap(t,x,y,width,size=14,color=C.muted,leading=19){
- c.font='500 '+size+'px system-ui, sans-serif';let line='',n=0;
- for(const word of t.split(' ')){const next=line?line+' '+word:word;if(c.measureText(next).width>width&&line){text(line,x,y+n*leading,size,color);line=word;n++}else line=next}
- if(line)text(line,x,y+n*leading,size,color);return n+1;
+function card(x,y,w,h,r=20){
+ c.save();c.shadowColor='#0a1f1540';c.shadowBlur=28*layout.scale*layout.dpr;c.shadowOffsetY=8*layout.scale*layout.dpr;
+ box(x,y,w,h,r,C.surface);c.restore()
 }
+function text(t,x,y,size=16,color=C.ink,align='left',weight=500,max=undefined){
+ c.font=weight+' '+size+'px system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
+ c.textAlign=align;c.textBaseline='middle';c.fillStyle=color;
+ if(max!==undefined)c.fillText(String(t),x,y,Math.max(1,max));else c.fillText(String(t),x,y)
+}
+/* Cats are rasterized once at 8x, then scaled smoothly so pixels stay even at any size. */
+const SPRITE=8,sprites=new Map();
+function sprite(team,role){
+ const key=team*8+role;let s=sprites.get(key);
+ if(!s){s=surface(44*SPRITE,52*SPRITE);catSprite(s.getContext('2d'),22*SPRITE,45*SPRITE,TEAM[team],role,Math.PI/2,0,false,SPRITE,{portrait:true});sprites.set(key,s)}
+ return s
+}
+function cat(team,role,x,feet,scale){
+ c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
+ c.drawImage(sprite(team,role),x-22*scale,feet-45*scale,44*scale,52*scale)
+}
+function avatar(team,role,x,y,s){
+ c.save();roundPath(x,y,s,s,s*.28);c.fillStyle=TEAM[team].color;c.fill();c.clip();
+ c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
+ c.drawImage(sprite(team,role),8*SPRITE,0,28*SPRITE,28*SPRITE,x+s*.04,y+s*.08,s*.92,s*.92);c.restore()
+}
+function icon(name,x,y,color){
+ c.save();c.translate(x,y);c.fillStyle=c.strokeStyle=color;c.lineWidth=2;c.lineCap='round';c.lineJoin='round';
+ if(name==='pause'){box(-6,-7,4,14,1.5,color);box(2,-7,4,14,1.5,color)}
+ else{
+  c.beginPath();c.moveTo(-9,-3);c.lineTo(-5,-3);c.lineTo(0,-7);c.lineTo(0,7);c.lineTo(-5,3);c.lineTo(-9,3);c.closePath();c.fill();
+  c.beginPath();
+  if(sound){c.arc(1,0,4.5,-.8,.8);c.stroke();c.beginPath();c.arc(1,0,8.5,-.8,.8)}
+  else{c.moveTo(4,-3);c.lineTo(10,3);c.moveTo(10,-3);c.lineTo(4,3)}
+  c.stroke()
+ }
+ c.restore()
+}
+
+/* ---------- Controls ---------- */
 const contains=(r,p)=>p.x>=r.x&&p.x<=r.x+r.w&&p.y>=r.y&&p.y<=r.y+r.h;
 function hit(id,label,x,y,w,h,action){const b={id,label,x,y,w,h,action};buttons.push(b);return b}
-function button(id,label,x,y,w,h,action,selected=false,primary=false){
- hit(id,label,x,y,w,h,action);const active=selected||primary,down=pressed?.id===id;
- panel(x,y,w,h,active?(down?'#aac080':C.accent):(down?'#416b5b':C.panel2),focusId===id?'#fff8ce':active?'#ecf5bd':C.edge);
- text(label,x+w/2,y+h/2,Math.min(16,h*.44),active?C.ink:C.cream,'center',true,w-12);
+function focusRing(id,x,y,w,h,r,color=C.ink){if(focusId===id)box(x-3,y-3,w+6,h+6,r+3,null,color,2.5)}
+const lit=id=>pressed?.id===id||hoverId===id;
+function button(id,label,x,y,w,h,action,primary=false){
+ hit(id,label,x,y,w,h,action);
+ box(x,y,w,h,14,primary?(lit(id)?C.primaryDown:C.primary):(lit(id)?C.softDown:C.soft));
+ focusRing(id,x,y,w,h,14);
+ text(label,x+w/2,y+h/2,primary?17:14,C.ink,'center',primary?800:650,w-16)
 }
+function iconButton(id,name,label,x,y,w,h,action){
+ hit(id,label,x,y,w,h,action);box(x,y,w,h,12,lit(id)?'#1f3a2ef5':C.hud,C.hudLine);
+ focusRing(id,x,y,w,h,12,C.chalk);icon(name,x+w/2,y+h/2,C.chalk)
+}
+function segmented(items,x,y,w,h){
+ box(x,y,w,h,13,C.soft);const each=(w-6)/items.length;
+ items.forEach(([id,label,on,action],i)=>{
+  const bx=x+3+i*each;hit(id,label,bx,y,each,h,action);
+  if(on){c.save();c.shadowColor='#0a1f1530';c.shadowBlur=5*layout.scale*layout.dpr;c.shadowOffsetY=1;box(bx,y+3,each,h-6,10,C.surface);c.restore()}
+  else if(lit(id))box(bx,y+3,each,h-6,10,C.softDown);
+  focusRing(id,bx,y+3,each,h-6,10);
+  text(label,bx+each/2,y+h/2,14,on?C.ink:C.sub,'center',on?750:550,each-10)
+ })
+}
+const soundLabel=()=>sound?'소리 끄기':'소리 켜기';
 function toggleSound(){sound=!sound;beep('switch')}
 function cancelGesture(){if(gesture?.charged){g.charging=false;g.charge=0}gesture=null;pressed=null;g.touchVector=[0,0]}
-function transition(){cancelGesture();g.clearInput();focusId='';refresh(true);canvas.focus({preventScroll:true})}
+function transition(){cancelGesture();g.clearInput();focusId='';hoverId='';refresh(true);canvas.focus({preventScroll:true})}
 function beginMatch(rival=null){g.infieldCount=chosenFormat;g.start(chosenTeam,rival,difficulty);transition()}
 function beginTutorial(){g.infieldCount=chosenFormat;g.beginTraining(chosenTeam,null,difficulty);transition()}
 function start(){tutorialSeen?beginMatch():beginTutorial()}
 function completeTraining(){markTutorialSeen();beginMatch()}
 function showLobby(){g.lobby();transition()}
 function pause(){g.pause();transition()}
+
+/* ---------- Viewport ---------- */
 function viewport(){const v=window.visualViewport;return {w:Math.max(1,Math.floor(v?.width||window.innerWidth||800)),h:Math.max(1,Math.floor(v?.height||window.innerHeight||450)),left:v?.offsetLeft||0,top:v?.offsetTop||0}}
 function isPhone(v=viewport()){return Math.min(v.w,v.h)<=700&&(v.w<=700||/iPhone|iPod|Android.*Mobile/i.test(window.navigator?.userAgent||'')||!!window.matchMedia?.('(pointer:coarse)')?.matches)}
 function fit(x,y,w,h){const width=Math.min(w,h*W/H),height=width*H/W;return {x:x+(w-width)/2,y:y+(h-height)/2,w:width,h:height}}
+/* Notch and home-indicator insets, published by style.css as custom properties. */
+function safeArea(){
+ const s=document.documentElement&&window.getComputedStyle?.(document.documentElement),read=k=>parseFloat(s?.getPropertyValue('--safe-'+k))||0;
+ return {t:read('top'),r:read('right'),b:read('bottom'),l:read('left')}
+}
+let safe=safeArea();
 function resize(){
  const v=viewport(),menu=g.mode==='menu',rotate=!menu&&isPhone(v)&&v.h>v.w;
  const vw=rotate?v.h:v.w,vh=rotate?v.w:v.h,dpr=Math.min(2,Math.max(1,window.devicePixelRatio||1));
- const key=[menu,rotate,v.w,v.h,v.left,v.top,dpr].join(':');if(key===lastViewport)return;
+ const key=[menu,rotate,v.w,v.h,v.left,v.top,dpr,safe.t,safe.r,safe.b,safe.l].join(':');if(key===lastViewport)return;
  cancelGesture();g.clearInput();lastViewport=key;forcedLandscape=rotate;acc=0;last=performance.now();
- const portrait=menu&&vw/vh<1.05;
- let bw,bh,scale,ox=0,oy=0;
- if(menu){bw=portrait?420:900;bh=portrait?720:510;scale=Math.min(vw/bw,vh/bh);ox=(vw-bw*scale)/2;oy=(vh-bh*scale)/2}
- else{scale=Math.min(vw/760,vh/410,1.65);bw=vw/scale;bh=vh/scale}
- layout={width:bw,height:bh,scale,ox,oy,screenWidth:v.w,screenHeight:v.h,dpr,portrait,side:!menu&&bw/bh>=1.74,court:null};
+ // Rotating the scene a quarter turn also rotates which physical edge each inset belongs to.
+ const inset=rotate?{l:safe.t,r:safe.b,t:safe.r,b:safe.l}:safe;
+ const aw=vw-inset.l-inset.r,ah=vh-inset.t-(menu?inset.b:0),portrait=menu&&aw/ah<1.05;
+ const scale=menu?(portrait?Math.min(aw/390,ah/730,1.7):Math.min(aw/860,ah/430,1.7)):Math.min(aw/760,ah/410,1.65);
+ layout={width:aw/scale,height:ah/scale,scale,ox:inset.l,oy:inset.t,screenWidth:v.w,screenHeight:v.h,dpr,portrait,court:null,
+  bleed:{x:-inset.l/scale,y:-inset.t/scale,w:vw/scale,h:vh/scale}};
  canvas.width=Math.round(v.w*dpr);canvas.height=Math.round(v.h*dpr);
- Object.assign(canvas.style,{left:v.left+'px',top:v.top+'px',width:v.w+'px',height:v.h+'px'});
+ Object.assign(canvas.style,{left:v.left+'px',top:v.top+'px',width:v.w+'px',height:v.h+'px'})
 }
-function backdrop(w,h){
- rect(0,0,w,h,C.background);
- for(let y=10;y<h;y+=24)for(let x=10+(y%48?3:12);x<w;x+=24){rect(x,y,2,2,'#385748');}
+
+/* ---------- Lobby ---------- */
+function lawn(line){
+ const b=layout.bleed;rect(b.x,b.y,b.w,b.h,C.grass);
+ for(let x=b.x;x<b.x+b.w;x+=112)rect(x,b.y,56,b.h,C.grassAlt);
+ rect(b.x,line,b.w,2,'#ffffff59')
 }
-function teamCard(i,x,y,w,h,portrait){
- const t=TEAM[i],selected=i===chosenTeam;hit('team'+i,t.name,x,y,w,h,()=>{chosenTeam=i;beep('switch')});
- panel(x,y,w,h,selected?'#385e49':C.panel,focusId==='team'+i?'#fff9d3':selected?t.light:C.edge);
- rect(x+3,y+3,w-6,4,t.color);
- const size=portrait?50:64;c.imageSmoothingEnabled=false;
- c.drawImage(portraits[i][0],x+(w-size)/2,y+12,size,size);
- text(t.name,x+w/2,y+size+25,portrait?15:17,t.light,'center',true,w-14);
- text(t.breed+' · '+t.element,x+w/2,y+size+44,12,C.muted,'center',false,w-10);
- text(t.description,x+w/2,y+size+62,11,C.cream,'center',false,w-12);
- if(selected){rect(x+w-22,y+9,14,14,t.light);text('✓',x+w-15,y+16,12,C.ink,'center',true)}
+function teamTile(i,x,y,w,h){
+ const t=TEAM[i],id='team'+i,on=i===chosenTeam;
+ hit(id,t.name+', '+t.description,x,y,w,h,()=>{chosenTeam=i;beep('switch')});
+ box(x,y,w,h,14,on?t.color+'38':lit(id)?C.softDown:C.soft,on?t.shade:null,2);
+ focusRing(id,x,y,w,h,14);avatar(i,0,x+8,y+(h-42)/2,42);
+ text(t.name,x+59,y+h/2-9,14,C.ink,'left',750,w-67);
+ text(t.bonus,x+59,y+h/2+10,12,C.sub,'left',500,w-67)
 }
-function menu(){
- const {width:w,height:h,portrait:p}=layout;backdrop(w,h);
- if(p){
-  panel(14,12,w-28,100,'#294e43');c.drawImage(hero,17,15,w-34,94);
-  rect(17,15,w-34,94,'#173b3090');text('GREEN COURT',w/2,52,31,C.cream,'center',true);text('냥볼 리그',w/2,82,15,C.accent,'center',true);
-  text('팀 선택',18,132,18,C.cream,'left',true);button('sound',sound?'♪ ON':'♪ OFF',329,116,74,32,toggleSound);
-  for(let i=0;i<4;i++)teamCard(i,16+i%2*198,156+Math.floor(i/2)*126,190,120,true);
-  text('경기 인원',18,424,13,C.muted,'left',true);button('format5','5 내야 + 3 외야',16,438,190,39,()=>chosenFormat=5,chosenFormat===5);button('format2','2 내야 + 3 외야',214,438,190,39,()=>chosenFormat=2,chosenFormat===2);
-  text('난이도',18,497,13,C.muted,'left',true);
-  ['easy','normal','hard'].forEach((d,i)=>button('level'+d,['입문','일반','도전'][i],16+i*132,511,124,39,()=>difficulty=d,difficulty===d));
-  button('start','경기 시작  ▶',16,573,388,57,start,false,true);button('tutorial','튜토리얼',16,641,388,46,beginTutorial);
- }else{
-  panel(18,16,864,99,'#294e43');c.drawImage(hero,560,19,319,93);rect(560,19,319,93,'#1b3c3933');
-  text('GREEN COURT',40,49,36,C.cream,'left',true);text('냥볼 리그',42,86,16,C.accent,'left',true);
-  button('sound',sound?'♪ ON':'♪ OFF',470,35,78,40,toggleSound);
-  text('팀 선택',22,137,18,C.cream,'left',true);
-  for(let i=0;i<4;i++)teamCard(i,18+i*219,156,207,145,false);
-  text('경기 인원',22,323,13,C.muted,'left',true);button('format5','5 내야 + 3 외야',18,338,200,43,()=>chosenFormat=5,chosenFormat===5);button('format2','2 내야 + 3 외야',226,338,200,43,()=>chosenFormat=2,chosenFormat===2);
-  text('난이도',454,323,13,C.muted,'left',true);['easy','normal','hard'].forEach((d,i)=>button('level'+d,['입문','일반','도전'][i],450+i*146,338,138,43,()=>difficulty=d,difficulty===d));
-  button('start','경기 시작  ▶',18,408,565,65,start,false,true);button('tutorial','튜토리얼',598,408,284,65,beginTutorial);
+function settings(x,y,w){
+ text('팀',x,y+6,13,C.sub,'left',650);
+ for(let i=0;i<4;i++)teamTile(i,x+i%2*((w+8)/2),y+20+Math.floor(i/2)*66,(w-8)/2,58);
+ text('인원',x,y+163,13,C.sub,'left',650);
+ segmented([[5,'내야 5 + 외야 3'],[2,'내야 2 + 외야 3']].map(([n,label])=>['format'+n,label,chosenFormat===n,()=>{chosenFormat=n;if(chosenRole<5&&chosenRole>=n)chosenRole=0}]),x,y+176,w,40);
+ text('난이도',x,y+233,13,C.sub,'left',650);
+ segmented([['easy','입문'],['normal','일반'],['hard','도전']].map(([d,label])=>['level'+d,label,difficulty===d,()=>difficulty=d]),x,y+246,w,40)
+}
+/* The whole squad stands on the lawn; picking a cat explains its skill. */
+function squad(x,w,back,front,backScale,frontScale){
+ const now=reducedMotion()?0:performance.now()/420,rows=[[[5,6,7],back,backScale],[Array.from({length:chosenFormat},(_,i)=>i),front,frontScale]];
+ for(const [roles,feet,scale] of rows){
+  const gap=Math.min(w/roles.length,(roles.length===3?72:54)*scale),left=x+w/2-gap*(roles.length-1)/2;
+  roles.forEach((role,i)=>{
+   const cx=left+i*gap,id='role'+role,on=role===chosenRole,r=ROLES[role];
+   hit(id,r.name+', '+r.role+', '+r.skill+', '+r.desc,cx-gap/2,feet-42*scale,gap,46*scale,()=>{chosenRole=role;beep('switch')});
+   c.beginPath();c.ellipse(cx,feet+2,15*scale,5*scale,0,0,Math.PI*2);c.fillStyle=on?C.chalk:'#0d2f1d59';c.fill();
+   cat(chosenTeam,role,cx,feet-(on?Math.abs(Math.sin(now))*4*scale/2:0),scale);
+   if(focusId===id||lit(id)&&!on)box(cx-gap/2+2,feet-44*scale,gap-4,51*scale,12,null,C.chalk,focusId===id?2.5:1)
+  })
  }
 }
-function lives(team,side,x,y,space=12){
- for(let i=0;i<g.infieldCount;i++){rect(x+i*space,y,space-3,7,i<g.live(side).length?team.light:'#49685b')}
+function skillCard(x,y,w){
+ const r=ROLES[chosenRole];box(x,y,w,46,14,C.hud);avatar(chosenTeam,chosenRole,x+7,y+7,32);
+ text(r.name+' · '+r.role,x+49,y+15,12,C.hudSub,'left',600,w*.36);
+ text(r.skill,x+49,y+32,14,C.chalk,'left',750,w*.36);
+ text(r.desc,x+w-14,y+23,13,C.chalk,'right',500,w*.64-68)
 }
-function scoreTeam(side,x,y,w,small=false){
- const t=TEAM[side?g.rival:g.team],s=small?30:34;
- c.drawImage(portraits[side?g.rival:g.team][0],x,y,s,s);
- text(t.name,x+s+7,y+8,small?12:14,t.light,'left',true,w-s-7);
- lives(t,side,x+s+7,y+21,small?10:12)
+function brand(x,y){text('GREEN COURT',x,y,15,C.chalk,'left',850);const w=c.measureText('GREEN COURT').width;text('냥볼 리그',x+w+9,y,13,C.onGrass,'left',550)}
+function menu(){
+ const {width:w,height:h,portrait,bleed:b}=layout,t=TEAM[chosenTeam];
+ if(portrait){
+  const cw=Math.min(w-32,440),x=(w-cw)/2,sheet=h-426,front=sheet-66,extra=sheet-274,size=1.55+Math.min(.9,extra/160);
+  lawn(front-24);
+  brand(x,25);
+  iconButton('sound','sound',soundLabel(),x+cw-44,6,44,40,toggleSound);
+  text(t.name,x,58,26,C.chalk,'left',850);text(t.breed+' · '+t.description,x,82,13,C.onGrass,'left',500,cw);
+  box(b.x,sheet,b.w,b.y+b.h-sheet+30,24,C.surface);
+  settings(x,sheet+15,cw);
+  button('start','경기 시작',x,sheet+317,cw,50,start,true);
+  button('tutorial','튜토리얼',x,sheet+375,cw,42,beginTutorial);
+  squad(x,cw,front-70*size/1.55,front,size*.74,size);skillCard(x,sheet-54,cw);return
+ }
+ const pw=368,ph=402,px0=w-pw-14,py=(h-ph)/2,sw=px0-14-22,front=h-88,size=Math.min(2.8,sw/212,h/205);
+ lawn(front-34);
+ iconButton('sound','sound',soundLabel(),px0-14-44,14,44,40,toggleSound);
+ card(px0,py,pw,ph,24);settings(px0+18,py+17,pw-36);
+ button('start','경기 시작',px0+18,py+331,216,54,start,true);
+ button('tutorial','튜토리얼',px0+242,py+331,108,54,beginTutorial);
+ brand(22,34);
+ text(t.name,22,76,36,C.chalk,'left',850,sw);text(t.breed+' · '+t.description,22,106,14,C.onGrass,'left',500,sw);
+ squad(22,sw,front-52*size,front,size*.76,size);skillCard(22,h-62,sw)
 }
-function gauge(x,y,w,h,p){rect(x,y,w,h,'#132e2a');rect(x+2,y+2,(w-4)*p.gauge/100,h-4,p.gauge>=99.999?'#ffe6a1':TEAM[g.team].color)}
-function activePanel(x,y,w,h,side){
- const p=g.active;if(!p)return;const role=ROLES[p.role];panel(x,y,w,h);
- const icon=side?34:38;c.drawImage(portraits[g.team][p.role],x+7,y+7,icon,icon);
- text(role.name+' · '+role.role,x+icon+13,y+17,side?12:14,C.cream,'left',true,w-icon-20);
- text(role.skill,x+icon+13,y+33,side?11:13,TEAM[g.team].light,'left',false,w-icon-20);
- if(side){gauge(x+8,y+49,w-16,9,p);text(Math.floor(p.gauge)+'%',x+8,y+68,12,C.muted);text(p.gauge>=99.999?'스킬 준비!':g.ball.holder===p.id?'공 보유':'',x+w-8,y+68,11,C.accent,'right',true,w-48)}
- else{let gx=x+w*.57,gw=w*.43-13;gauge(gx,y+13,gw,12,p);text(Math.floor(p.gauge)+'%'+(p.gauge>=99.999?' · 스킬 준비!':g.ball.holder===p.id?' · 공 보유':''),gx,y+35,12,C.accent,'left',true,gw)}
+
+/* ---------- Match HUD ---------- */
+function backdrop(){
+ const b=layout.bleed,key=g.team+':'+g.rival;
+ // A tiny copy of the arena, enlarged with smoothing, extends its colors past the court.
+ if(key!==glowKey){glowKey=key;const q=glow.getContext('2d');q.imageSmoothingEnabled=true;q.drawImage(renderer.bg,0,0,32,18)}
+ c.imageSmoothingEnabled=true;c.drawImage(glow,b.x,b.y,b.w,b.h);rect(b.x,b.y,b.w,b.h,'#10231b8c')
 }
-function lesson(x,y,w,h,side){
- const i=Math.min(4,g.training.step);panel(x,y,w,h,'#385849','#b7c992');
- text('연습 '+(i+1)+'/5',x+9,y+13,11,C.accent,'left',true);text(lessons[i][0],x+9,y+31,14,C.cream,'left',true,w-18);
- if(side){wrap(lessons[i][1],x+9,y+47,w-18,11,C.cream,12);button('trainingSkip','건너뛰기',x+7,y+h-30,w-14,25,completeTraining)}
- else{text(lessons[i][1],x+113,y+22,13,C.cream,'left',false,w-224);button('trainingSkip','건너뛰기',x+w-102,y+9,94,h-18,completeTraining)}
+function scoreboard(cx,y){
+ const w=404,h=34,x=cx-w/2;box(x,y,w,h,12,C.hud,C.hudLine);
+ for(const side of [0,1]){
+  const index=side?g.rival:g.team,t=TEAM[index],dir=side?-1:1,edge=side?x+w:x,align=side?'right':'left',alive=g.live(side).length;
+  avatar(index,0,side?edge-31:edge+5,y+4,26);
+  text(t.name,edge+dir*38,y+12,12,C.chalk,align,700,82);
+  for(let i=0;i<g.infieldCount;i++)box(edge+dir*(38+i*11)-(side?8:0),y+22,8,5,2.5,i<alive?t.color:'#ffffff2e');
+  text(g.score[side],cx-dir*46,y+18,23,C.chalk,'center',850)
+ }
+ const left=Math.max(0,Math.ceil(g.remaining));
+ text(g.round+'라운드',cx,y+10,10,C.hudSub,'center',600);text(left,cx,y+23,16,left<=10?C.warn:C.chalk,'center',800)
+}
+function lesson(x,y,w){
+ const i=Math.min(4,g.training.step),h=34,[title,keys,touch]=lessons[i];box(x,y,w,h,12,C.hud,C.hudLine);
+ for(let n=0;n<5;n++)box(x+12+n*11,y+14,n===i?9:7,6,3,n<=i?C.primary:'#ffffff40');
+ text(title,x+76,y+18,14,C.chalk,'left',800,70);text(isPhone()||window.matchMedia?.('(pointer:coarse)')?.matches?touch:keys,x+150,y+18,13,C.chalk,'left',500,w-238);
+ const id='trainingSkip',bx=x+w-80;hit(id,'튜토리얼 건너뛰기',bx,y,80,h,completeTraining);
+ box(bx+2,y+4,74,h-8,9,lit(id)?'#ffffff40':'#ffffff24');focusRing(id,bx+2,y+4,74,h-8,9,C.chalk);text('건너뛰기',bx+39,y+18,12,C.chalk,'center',650)
+}
+function activePanel(cx,y){
+ const p=g.active;if(!p)return;
+ const role=ROLES[p.role],w=372,h=38,x=cx-w/2,ready=p.gauge>=99.999,t=TEAM[g.team],gx=x+184,gw=w-196;
+ box(x,y,w,h,12,C.hud,ready?C.primary:C.hudLine,ready?2:1);avatar(g.team,p.role,x+5,y+5,28);
+ text(role.name+' · '+role.role,x+41,y+12,12,C.hudSub,'left',600,136);text(role.skill,x+41,y+27,13,C.chalk,'left',750,136);
+ text(ready?'스킬 준비 완료':g.ball.holder===p.id?'공 보유':'스킬 충전',gx,y+12,12,ready?C.warn:C.hudSub,'left',650);
+ text(Math.floor(p.gauge)+'%',gx+gw,y+12,12,C.chalk,'right',700);
+ box(gx,y+23,gw,7,3.5,'#ffffff2e');if(p.gauge>1)box(gx,y+23,Math.max(7,gw*p.gauge/100),7,3.5,ready?C.primary:t.color)
+}
+/* Match text is drawn at screen resolution, above the pixel arena. */
+function outlined(t,x,y,size,color,alpha=1){
+ c.save();c.globalAlpha=alpha;c.font='800 '+size+'px system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif';c.textAlign='center';c.textBaseline='middle';
+ c.lineJoin='round';c.lineWidth=size*.26;c.strokeStyle='#10231bd9';c.strokeText(String(t),x,y);c.fillStyle=color;c.fillText(String(t),x,y);c.restore()
+}
+function courtText(r){
+ for(const f of g.floaters)outlined(f.text,clamp(r.x+f.x*r.w/W,r.x+44,r.x+r.w-44),r.y+f.y*r.h/H,14,f.color,clamp(f.life*3,0,1));
+ if(g.mode==='playing'&&g.countdown>0){
+  const go=g.countdown<=.55;outlined(go?'시작!':Math.ceil(g.countdown-.55),r.x+r.w/2,r.y+r.h*.3,60,C.chalk);
+  if(!go)outlined('먼저 공을 잡으세요',r.x+r.w/2,r.y+r.h*.3+44,16,C.chalk)
+ }
 }
 function match(){
- const {width:w,height:h,side}=layout;backdrop(w,h);
- const practice=!!g.training&&g.mode!=='trainingend',paused=g.mode==='paused';
- const status=practice?'TRAINING':'ROUND '+g.round+'  ·  '+Math.max(0,Math.ceil(g.remaining))+'s';
- let court;
- if(side){
-  const sw=practice?172:144,sx=w-sw-7;court=fit(6,6,sx-12,h-12);
-  panel(sx,6,sw,h-12);scoreTeam(0,sx+8,16,sw-16,true);
-  text(g.score.join(' : '),sx+sw/2,61,29,C.cream,'center',true);
-  text(status,sx+sw/2,84,12,C.accent,'center',true,sw-12);
-  scoreTeam(1,sx+8,101,sw-16,true);
-  activePanel(sx+6,138,sw-12,78,true);
-  if(practice)lesson(sx+6,223,sw-12,h-223-75,true);
-  button('pause',paused?'▶ 계속':'Ⅱ 정지',sx+6,h-69,sw/2-9,30,pause);
-  button('home','팀 선택',sx+sw/2,h-69,sw/2-6,30,showLobby);
-  button('sound',sound?'♪ ON':'♪ OFF',sx+6,h-35,sw-12,28,toggleSound);
- }else{
-  const head=54,foot=practice?111:55;court=fit(6,head+5,w-12,h-head-foot-10);
-  panel(6,5,w-12,48);scoreTeam(0,14,12,w*.28);scoreTeam(1,w*.55,12,w*.23);
-  text(g.score.join(' : '),w*.43,19,25,C.cream,'center',true);text(status,w*.43,40,11,C.accent,'center',true);
-  const bw=50;button('pause',paused?'▶':'Ⅱ',w-3*bw-15,12,bw-4,34,pause);button('home','팀',w-2*bw-15,12,bw-4,34,showLobby);button('sound',sound?'♪ ON':'♪ OFF',w-bw-15,12,bw+4,34,toggleSound);
-  if(practice)lesson(6,h-108,w-12,49,false);
-  activePanel(6,h-53,w-12,47,false)
- }
- layout.court=court;c.imageSmoothingEnabled=false;rect(court.x-2,court.y-2,court.w+4,court.h+4,'#779b70');c.drawImage(world,court.x,court.y,court.w,court.h);
- if(g.mode!=='playing')dialog();
+ const {width:w,height:h}=layout,court=layout.court=fit(0,0,w,h);backdrop();
+ c.save();if(court.x>1||court.y>1){roundPath(court.x,court.y,court.w,court.h,10);c.clip()}
+ c.imageSmoothingEnabled=false;c.drawImage(world,court.x,court.y,court.w,court.h);c.restore();courtText(court);
+ // HUD sits over the stands and hedges, or in the margin when the screen leaves one.
+ const top=court.y>40?(court.y-34)/2:3,bottom=court.y>44?h-(court.y+38)/2:h-42;
+ const gutter=court.x>=56,bw=44,by=gutter?8:top,bh=gutter?44:34,bx=gutter?w-52:w-bw*2-14;
+ iconButton('pause','pause','일시정지',bx,by,bw,bh,pause);
+ iconButton('sound','sound',soundLabel(),gutter?bx:bx+bw+6,gutter?by+52:by,bw,bh,toggleSound);
+ if(g.training&&g.mode!=='trainingend'){const lw=510;lesson(gutter?w/2-lw/2:Math.min(w/2-lw/2,bx-lw-10),top,lw)}
+ else scoreboard(w/2,top);
+ activePanel(w/2,bottom);
+ if(g.mode!=='playing')dialog()
 }
+
+/* ---------- Dialogs ---------- */
 let keyboardHelp=false;
+function keycap(label,cx,cy,w){box(cx-w/2,cy-12,w,26,7,C.line);box(cx-w/2,cy-13,w,24,7,C.surface,C.line);text(label,cx,cy,13,C.ink,'center',700)}
+function keyboardDialog(){
+ const {width:w,height:h}=layout,dw=540,dh=346,x=(w-dw)/2,y=(h-dh)/2,cols=[x+72,x+148,x+356];card(x,y,dw,dh,24);
+ text('키보드 조작',x+24,y+32,21,C.ink,'left',800);
+ text('공이 있을 때',cols[1],y+66,13,C.sub,'left',650);text('공이 없을 때',cols[2],y+66,13,C.sub,'left',650);
+ [['Space','던지기 · 길게 눌러 차지','타이밍 캐치'],['X','패스','내야 선수 교대'],['Z','대시','대시'],['C','스킬 던지기 · 게이지 100%','']].forEach(([key,a,d],i)=>{
+  const cy=y+97+i*38;if(i)rect(x+24,cy-19,dw-48,1,C.soft);
+  keycap(key,cols[0],cy,key==='Space'?68:32);text(a,cols[1],cy,15,C.ink,'left',550);text(d||'—',cols[2],cy,15,d?C.ink:C.sub,'left',550)
+ });
+ text('이동·조준은 방향키 또는 WASD, 일시정지는 P 또는 Esc',x+24,y+252,14,C.sub);
+ button('keyboardBack','돌아가기',x+24,y+280,dw-48,46,()=>{keyboardHelp=false;focusId='keyboard'},true)
+}
+function result(x,y,w){
+ for(const side of [0,1]){const i=side?g.rival:g.team,cx=x+w/2+(side?1:-1)*98;avatar(i,0,cx-23,y,46);text(TEAM[i].name,cx,y+60,13,C.sub,'center',600,120)}
+ text(g.score.join(' : '),x+w/2,y+24,36,C.ink,'center',850)
+}
 function dialog(){
- const {width:w,height:h}=layout;buttons=[];rect(0,0,w,h,'#102b28ba');
- if(g.mode==='paused'&&keyboardHelp){
-   const x=w/2-278,y=h/2-176;
-   panel(x,y,556,352,'#23483f',C.edge);
-   text('키보드 조작',w/2,y+29,22,C.cream,'center',true);
-   const rows=[
-     ['키','공격 · 공 보유','수비 · 공 없음'],
-     ['Space','던지기 · 길게 눌러 차지','타이밍 캐치'],
-     ['Z','대시','대시'],
-     ['X','패스','내야 선수 교대'],
-     ['C','스킬 던지기 · 100%','—']
-   ];
-   rows.forEach((row,i)=>{
-     const top=y+52+i*37;
-     if(i%2===0)rect(x+14,top,528,36,C.panel2);
-     row.forEach((label,j)=>text(label,x+[69,225,435][j],top+18,16,!i||!j?C.accent:C.cream,'center',true))
-   });
-   text('방향키 / WASD  이동·조준      P / Esc  일시정지·재개',w/2,y+266,15,C.cream,'center');
-   button('keyboardBack','정지 메뉴로 돌아가기',x+16,y+296,524,40,()=>{keyboardHelp=false;focusId='keyboard'},false,true);
-   return
- }
+ const {width:w,height:h,bleed:b}=layout;buttons=[];rect(b.x,b.y,b.w,b.h,'#0b1c149e');
+ if(g.mode==='paused'&&keyboardHelp){keyboardDialog();return}
+ const paused=g.mode==='paused',scored=g.mode==='roundend'||g.mode==='matchend',ended=g.mode==='matchend';
  let title,detail,primary,action;
- if(g.mode==='paused'){title='잠깐 쉬어가기';detail='경기 상태를 그대로 유지합니다.';primary='계속하기';action=pause}
- else if(g.mode==='trainingend'){markTutorialSeen();title='튜토리얼 완료!';detail='이제 경기에 도전하세요.';primary='경기 시작';action=completeTraining}
- else if(g.mode==='roundend'){title='라운드 종료';detail=g.roundReason+' · '+g.score.join(' : ');primary='다음 라운드';action=()=>{g.nextRound();transition()}}
- else{title=TEAM[g.score[0]===2?g.team:g.rival].name+' 승리!';detail=g.score.join(' : ')+' · 공격 '+g.stats.hits+' / 캐치 '+g.stats.catches+' / 패스 '+g.stats.passes;primary='다시 경기';action=()=>beginMatch(g.rival)}
- const dw=Math.min(w-30,400),dh=194,x=(w-dw)/2,y=(h-dh)/2;panel(x,y,dw,dh,'#31564a','#d1e5a4');
- text(title,w/2,y+39,24,C.cream,'center',true,dw-24);text(detail,w/2,y+80,14,C.muted,'center',false,dw-24);
- button('dialogPrimary',primary,x+12,y+116,dw-24,35,action,false,true);const paused=g.mode==='paused';
- if(paused)button('keyboard','키보드',x+12,y+156,dw/2-16,28,()=>{keyboardHelp=true;focusId='keyboardBack'});
- button('dialogSecondary','팀 선택',paused?x+dw/2+4:x+12,y+156,paused?dw/2-16:dw-24,28,showLobby);
+ if(paused){title='일시정지';detail='준비되면 이어서 플레이하세요.';primary='계속하기';action=pause}
+ else if(g.mode==='trainingend'){markTutorialSeen();title='튜토리얼 완료!';detail='이제 진짜 경기에 도전해 보세요.';primary='경기 시작';action=completeTraining}
+ else if(!ended){title='라운드 종료';detail=g.roundReason;primary='다음 라운드';action=()=>{g.nextRound();transition()}}
+ else{title=g.score[0]===2?'승리!':'아쉬운 패배';detail=TEAM[g.score[0]===2?g.team:g.rival].name+' 팀이 이겼어요.';primary='다시 경기';action=()=>beginMatch(g.rival)}
+ const dw=380,dh=184+(scored?84:0)+(ended?60:0),x=(w-dw)/2,y=(h-dh)/2,inner=dw-48;card(x,y,dw,dh,24);
+ text(title,w/2,y+34,24,C.ink,'center',850,inner);text(detail,w/2,y+62,14,C.sub,'center',500,inner);
+ let top=y+82;if(scored){result(x,top+4,dw);top+=84}
+ if(ended){[['공격 성공',g.stats.hits],['캐치',g.stats.catches],['패스',g.stats.passes]].forEach(([label,n],i)=>{const cx=x+24+inner*(i+.5)/3;text(n,cx,top+16,20,C.ink,'center',800);text(label,cx,top+37,12,C.sub,'center',550)});top+=60}
+ button('dialogPrimary',primary,x+24,top,inner,46,action,true);
+ const row=paused?[['keyboard','키보드 조작',()=>{keyboardHelp=true;focusId=''}],['dialogSound',soundLabel(),toggleSound],['dialogSecondary','팀 선택',showLobby]]:[['dialogSecondary','팀 선택',showLobby]];
+ const each=(inner-8*(row.length-1))/row.length;row.forEach(([id,label,fn],i)=>button(id,label,x+24+i*(each+8),top+54,each,36,fn))
 }
 function refresh(force=false){
  resize();buttons=[];const l=layout;
- c.setTransform(l.dpr,0,0,l.dpr,0,0);rect(0,0,l.screenWidth,l.screenHeight,C.background);c.save();
+ c.setTransform(l.dpr,0,0,l.dpr,0,0);rect(0,0,l.screenWidth,l.screenHeight,C.ink);c.save();
  if(forcedLandscape){c.translate(l.screenWidth,0);c.rotate(Math.PI/2)}
- c.translate(l.ox,l.oy);c.scale(l.scale,l.scale);c.imageSmoothingEnabled=false;
+ c.translate(l.ox,l.oy);c.scale(l.scale,l.scale);
  if(g.mode==='menu')menu();else{renderer.draw(clamp(acc/STEP,0,1));match()}
- c.restore();
+ c.restore()
 }
 function point(e){
  const r=canvas.getBoundingClientRect(),l=layout,sx=(e.clientX-r.left)*l.screenWidth/r.width,sy=(e.clientY-r.top)*l.screenHeight/r.height;
@@ -804,13 +896,14 @@ canvas.addEventListener('pointerdown',e=>{
  if(held&&!friend){g.aim(x,y);g.charging=true;g.charge=0;gesture.charged=true}
 });
 canvas.addEventListener('pointermove',e=>{
+ if(e.pointerType==='mouse'){const p=point(e);hoverId=buttons.find(b=>contains(b,p))?.id||'';canvas.style.cursor=hoverId?'pointer':'default'}
  const t=gesture;if(!t||t.id!==e.pointerId)return;e.preventDefault();if(!validGesture(t)){cancelGesture();return}
  const dx=e.clientX-t.clientX,dy=e.clientY-t.clientY;
  if(!t.dragged&&len(dx,dy)>9){t.dragged=true;if(t.charged){g.charging=false;g.charge=0;t.charged=false}}
  if(t.dragged)g.touchVector=len(dx,dy)>5?(forcedLandscape?norm(dy,-dx):norm(dx,dy)):[0,0];
 });
 canvas.addEventListener('pointerup',e=>{
- if(pressed?.pointerId===e.pointerId){const id=pressed.id;pressed=null;const b=buttons.find(b=>b.id===id&&contains(b,point(e)));if(b){b.action();refresh()}return}
+ if(pressed?.pointerId===e.pointerId){const id=pressed.id;pressed=null;if(e.pointerType!=='mouse')hoverId='';const b=buttons.find(b=>b.id===id&&contains(b,point(e)));if(b){b.action();refresh()}return}
  const t=gesture;if(!t||t.id!==e.pointerId)return;e.preventDefault();const valid=validGesture(t);gesture=null;g.touchVector=[0,0];
  if(!valid||t.dragged){if(t.charged){g.charging=false;g.charge=0}return}
  const {x,y}=courtPoint(point(e)),p=g.active,ally=g.byId(t.friend);
@@ -835,7 +928,7 @@ window.addEventListener('keydown',e=>{
 window.addEventListener('keyup',e=>{if(supported.has(e.code)&&g.mode!=='menu'){e.preventDefault();g.releaseKey(e.code)}});
 window.addEventListener('blur',()=>{cancelGesture();g.clearInput();if(g.mode==='playing'&&(document.hidden||!isPhone()))g.pause();refresh()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelGesture();if(g.mode==='playing')g.pause();refresh()}});
-for(const name of ['resize','orientationchange'])window.addEventListener(name,()=>refresh());
+for(const name of ['resize','orientationchange'])window.addEventListener(name,()=>{safe=safeArea();refresh()});
 for(const name of ['resize','scroll'])window.visualViewport?.addEventListener(name,()=>refresh());
 function frame(now){
  const dt=Math.min(.25,Math.max(0,(now-last)/1000));last=now;acc+=dt;let n=0;
