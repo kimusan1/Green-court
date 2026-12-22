@@ -1,5 +1,5 @@
 'use strict';
-/* GREEN COURT v3.2: Canvas scene graph, hit regions and touch coordinate transforms.
+/* GREEN COURT v3.3: Canvas scene graph, hit regions and touch coordinate transforms.
    The DOM is only a bootstrap surface; no HTML menus, buttons, HUD or dialog. */
 (()=>{
 const canvas=document.getElementById('game'),c=canvas.getContext('2d'),g=new DodgeGame();
@@ -237,6 +237,13 @@ function activePanel(cx,y){
  text(Math.floor(p.gauge)+'%',gx+gw,y+12,12,C.chalk,'right',700);
  box(gx,y+23,gw,7,3.5,'#ffffff2e');if(p.gauge>1)box(gx,y+23,Math.max(7,gw*p.gauge/100),7,3.5,ready?C.primary:t.color)
 }
+/* Skill name card in the hedge corner of the team that used it, clear of the court. */
+function skillCutin(w,y){
+ const s=g.cutin;if(!s)return;const index=s.side?g.rival:g.team,t=TEAM[index],r=roleInfo(index,s.role),cw=176,h=38,age=s.max-s.life;
+ const slide=reducedMotion()?0:Math.max(0,1-age*7)*190,x=s.side?w-cw-8+slide:8-slide;c.save();c.globalAlpha=clamp(s.life*4,0,1);
+ box(x,y,cw,h,12,t.shade,t.light,2);cat(index,s.role,s.side?x+cw-24:x+24,y+h-3,.95);
+ const tx=s.side?x+cw-48:x+48,align=s.side?'right':'left';text(r.name,tx,y+12,12,t.light,align,650,cw-58);text(r.skill,tx,y+26,15,C.chalk,align,850,cw-58);c.restore()
+}
 /* Match text is drawn at screen resolution, above the pixel arena. */
 function outlined(t,x,y,size,color,alpha=1){
  c.save();c.globalAlpha=alpha;c.font='800 '+size+'px system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif';c.textAlign='center';c.textBaseline='middle';
@@ -260,7 +267,7 @@ function match(){
  iconButton('sound','sound',soundLabel(),gutter?bx:bx+bw+6,gutter?by+52:by,bw,bh,toggleSound);
  if(g.training&&g.mode!=='trainingend'){const lw=510;lesson(gutter?w/2-lw/2:Math.min(w/2-lw/2,bx-lw-10),top,lw)}
  else scoreboard(w/2,top);
- activePanel(w/2,bottom);
+ activePanel(w/2,bottom);skillCutin(w,bottom);
  if(g.mode!=='playing')dialog()
 }
 

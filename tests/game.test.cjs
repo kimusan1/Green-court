@@ -7,7 +7,7 @@ function steps(seconds){for(let i=0;i<Math.round(seconds*120);i++)g.update(1/120
 function test(name,fn){fn();console.log('PASS',name)}
 function hold(id){let p=g.byId(id);g.choose(id);g.pick(p);return p}
 function pos(p,x,y){p.x=x;p.y=y;p.px=x;p.py=y;p.vx=p.vy=0}
-test('five unique cat teams and eight unique role skills',()=>{assert.equal(TEAM.length,5);assert.equal(new Set(TEAM.map(x=>x.breed)).size,5);assert.equal(ROLES.length,8);assert.equal(new Set(ROLES.map(x=>x.kind)).size,8)});
+test('six unique cat teams and eight unique role skills',()=>{assert.equal(TEAM.length,6);assert.equal(new Set(TEAM.map(x=>x.breed)).size,6);assert.equal(ROLES.length,8);assert.equal(new Set(ROLES.map(x=>x.kind)).size,8)});
 test('joined center line and three opposing perimeter lanes only',()=>{setup();assert.equal(FIELD[0].r,FIELD[1].l);assert.equal(g.players.length,16);for(let s=0;s<2;s++){assert.equal(g.live(s).length,5);let out=g.players.filter(p=>p.side===s&&p.outer),o=FIELD[1-s];assert.equal(out.length,3);assert.ok(out.find(p=>p.role===5).y<o.t);assert.ok(s===0?out.find(p=>p.role===6).x>o.r:out.find(p=>p.role===6).x<o.l);assert.ok(out.find(p=>p.role===7).y>o.b);assert.ok(!out.some(p=>p.bounds.axis==='y'&&Math.abs(p.x-400)<50))}});
 test('team selection and distinct rival',()=>{g=new DodgeGame({random:rng()});for(let t=0;t<TEAM.length;t++){g.start(t);assert.equal(g.team,t);assert.notEqual(g.rival,t)}});
 test('movement acceleration and deceleration',()=>{setup();g.ball.lock=999;let p=g.active,x=p.x;g.press('ArrowRight');steps(.0167);assert.ok(p.vx>0&&p.vx<116);steps(.25);assert.ok(p.x>x+10);g.releaseKey('ArrowRight');let vx=p.vx;steps(.05);assert.ok(p.vx<vx&&p.vx>0);steps(.5);assert.ok(Math.abs(p.vx)<1.5)});
@@ -117,5 +117,28 @@ test('Bengal Spirit cats have their own skills',()=>{
   p=spirit(2);pos(p,100,220);for(const q of g.live(1))pos(q,700,340);g.launch(p,1,0,.5,null);let turnsUp=false,turnsDown=false;for(let i=0;i<70;i++){g.update(1/120);turnsUp||=g.ball.vy<-20;turnsDown||=g.ball.vy>20}assert.ok(turnsUp&&turnsDown);
   p=spirit(3);pos(p,380,220);const a=g.byId(100),b=g.byId(101);pos(a,440,220);pos(b,460,270);a.cooldown=b.cooldown=4;g.launch(p,1,0,1,null);steps(.15);assert.ok(!a.alive&&b.stagger>0);
   p=spirit(4);g.launch(p,1,0,.5,null);v=Math.hypot(g.ball.vx,g.ball.vy);p=spirit(4);g.byId(0).alive=g.byId(1).alive=false;g.launch(p,1,0,.5,null);assert.ok(Math.hypot(g.ball.vx,g.ball.vy)>v*1.1)
+});
+function enemyShot(x,y,dx,dy){const p=g.byId(100);pos(p,x,y);g.ball.kickoff=false;g.pick(p);p.gauge=0;g.launch(p,dx,dy,.6,null);return p}
+test('big shield covers three teammates, takes three hits and ignores shots from behind',()=>{
+  const ys=[165,220,275],place=()=>{pos(g.byId(3),260,220);[0,1,2].forEach((id,i)=>{const p=g.byId(id);p.cooldown=9;pos(p,200,ys[i])});pos(g.byId(4),70,340)};
+  setup();place();for(const q of g.live(1))pos(q,q.id===100?500:700,220);
+  g.choose(3);const caster=g.byId(3);caster.gauge=100;g.press('KeyC');assert.equal(g.walls.length,1);
+  ys.forEach((y,i)=>{place();enemyShot(500,y,-1,0);for(let n=0;n<120&&g.ball.state==='shot';n++){place();g.update(1/120)}assert.equal(g.live(0).length,5,'teammate hit at '+y);assert.equal(g.walls[0]?.hp||0,2-i)});
+  setup();place();g.choose(3);g.byId(3).gauge=100;g.press('KeyC');g.byId(3).shield=0;const back=g.byId(106);g.pick(back);pos(back,40,220);g.launch(back,1,0,.6,null);
+  for(let n=0;n<120&&g.ball.state==='shot';n++){place();g.update(1/120)}assert.equal(g.walls[0].hp,3);assert.equal(g.live(0).length,4)
+});
+test('wave shoves and slows cats beside the ball, twister drags them in',()=>{
+  setup(4,1);let p=hold(2);p.gauge=100;pos(p,380,220);for(const q of g.live(1))pos(q,720,120);let q=g.byId(100);pos(q,480,262);q.cooldown=9;
+  g.launch(p,1,0,.5,null);steps(.3);assert.ok(q.alive&&q.slow>0&&q.x>484);
+  setup(5,1);p=hold(6);p.gauge=100;pos(p,760,220);for(const r of g.live(1))pos(r,420,120);q=g.byId(100);pos(q,620,280);q.cooldown=9;const y=q.y;q.slow=99;g.launch(p,-1,0,.5,null);steps(.3);assert.ok(!q.alive||q.y<y-4)
+});
+test('Inkwind roar, palm, blade and gauge recovery',()=>{
+  setup(5,1);let p=g.byId(0);g.choose(0);p.gauge=100;g.press('KeyC');assert.ok(g.live(1).every(q=>q.slow>2.9));
+  setup(5,1);p=hold(1);p.gauge=100;pos(p,380,220);const q=g.byId(100);pos(q,430,240);q.cooldown=9;g.launch(p,1,0,1,null);assert.equal(g.ball.radius,26);steps(.15);assert.ok(!q.alive);assert.ok(p.gauge>=50);
+  setup(5,1);p=hold(4);p.gauge=100;g.attack(p,1);assert.equal(g.ball.pierce,2)
+});
+test('an opposing throw hands control to the infield cat it is aimed at',()=>{
+  setup();g.choose(5);pos(g.byId(0),250,220);[1,2,3,4].forEach((id,i)=>pos(g.byId(id),100,130+i*8));enemyShot(500,220,-1,0);assert.equal(g.selected,0);
+  setup();g.choose(1);pos(g.byId(1),300,220);pos(g.byId(0),200,222);enemyShot(500,220,-1,0);assert.equal(g.selected,1,'keep a cat already in the line of fire')
 });
 console.log('All engine checks passed.');

@@ -21,7 +21,7 @@ const down=code=>windowEvents.get('keydown')({code,preventDefault(){}}),up=code=
 function resize(w,h,top=0){viewport.width=w;viewport.height=h;viewport.offsetTop=top;viewportEvents.get('resize')()}
 function checkFit(){const s=state(),l=s.ui,r=l.court;assert.ok(r.w>200&&r.h>100);assert.ok(r.x>=0&&r.y>=0&&r.x+r.w<=l.width+.001&&r.y+r.h<=l.height+.001);assert.equal(canvas.width,l.screenWidth);assert.equal(canvas.height,l.screenHeight);for(const b of l.buttons)assert.ok(b.x>=0&&b.y>=0&&b.x+b.w<=l.width+.001&&b.y+b.h<=l.height+.001,'out-of-bounds '+b.id)}
 assert.equal((markup.match(/<canvas\b/g)||[]).length,1);assert.ok(!/<(?:button|div|section|header|footer|nav|input|dialog)\b/i.test(markup));
-assert.equal(state().ui.buttons.filter(b=>/^team\d$/.test(b.id)).length,5);assert.ok(!state().ui.buttons.some(b=>/^format/.test(b.id)));
+assert.equal(state().ui.buttons.filter(b=>/^team\d$/.test(b.id)).length,6);assert.ok(!state().ui.buttons.some(b=>/^format/.test(b.id)));
 click('role3');assert.equal(state().mode,'menu');click('team2');assert.equal(state().ui.chosenTeam,2);click('levelhard');click('start');assert.equal(state().team,2);assert.equal(state().level,'hard');assert.equal(state().training.step,0);assert.equal(state().players.length,10);
 click('trainingSkip');assert.equal(state().training,null);assert.equal(state().players.length,16);assert.equal(storage.get('greenCourtTutorial:v2.1'),'done');step(2700);
 let p=state().players.find(p=>p.id===state().selected);down('ArrowRight');step(300);up('ArrowRight');assert.ok(state().players.find(q=>q.id===p.id).x>p.x+15);
