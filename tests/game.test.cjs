@@ -7,9 +7,9 @@ function steps(seconds){for(let i=0;i<Math.round(seconds*120);i++)g.update(1/120
 function test(name,fn){fn();console.log('PASS',name)}
 function hold(id){let p=g.byId(id);g.choose(id);g.pick(p);return p}
 function pos(p,x,y){p.x=x;p.y=y;p.px=x;p.py=y;p.vx=p.vy=0}
-test('four unique cat teams and eight unique role skills',()=>{assert.equal(TEAM.length,4);assert.equal(new Set(TEAM.map(x=>x.breed)).size,4);assert.equal(ROLES.length,8);assert.equal(new Set(ROLES.map(x=>x.kind)).size,8)});
+test('five unique cat teams and eight unique role skills',()=>{assert.equal(TEAM.length,5);assert.equal(new Set(TEAM.map(x=>x.breed)).size,5);assert.equal(ROLES.length,8);assert.equal(new Set(ROLES.map(x=>x.kind)).size,8)});
 test('joined center line and three opposing perimeter lanes only',()=>{setup();assert.equal(FIELD[0].r,FIELD[1].l);assert.equal(g.players.length,16);for(let s=0;s<2;s++){assert.equal(g.live(s).length,5);let out=g.players.filter(p=>p.side===s&&p.outer),o=FIELD[1-s];assert.equal(out.length,3);assert.ok(out.find(p=>p.role===5).y<o.t);assert.ok(s===0?out.find(p=>p.role===6).x>o.r:out.find(p=>p.role===6).x<o.l);assert.ok(out.find(p=>p.role===7).y>o.b);assert.ok(!out.some(p=>p.bounds.axis==='y'&&Math.abs(p.x-400)<50))}});
-test('team selection and distinct rival',()=>{g=new DodgeGame({random:rng()});for(let t=0;t<4;t++){g.start(t);assert.equal(g.team,t);assert.notEqual(g.rival,t)}});
+test('team selection and distinct rival',()=>{g=new DodgeGame({random:rng()});for(let t=0;t<TEAM.length;t++){g.start(t);assert.equal(g.team,t);assert.notEqual(g.rival,t)}});
 test('movement acceleration and deceleration',()=>{setup();g.ball.lock=999;let p=g.active,x=p.x;g.press('ArrowRight');steps(.0167);assert.ok(p.vx>0&&p.vx<116);steps(.25);assert.ok(p.x>x+10);g.releaseKey('ArrowRight');let vx=p.vx;steps(.05);assert.ok(p.vx<vx&&p.vx>0);steps(.5);assert.ok(Math.abs(p.vx)<1.5)});
 test('ball carrier moves while charging then throws in direction',()=>{setup();let p=hold(0);pos(p,200,220);let x=p.x;g.press('ArrowRight');g.press('Space');steps(.6);assert.ok(p.x>x+35);assert.ok(g.charge>.85);g.releaseKey('Space');assert.equal(g.ball.state,'shot');assert.ok(g.ball.vx>480);assert.equal(g.ball.holder,null);g.releaseKey('ArrowRight')});
 test('directional pass to exterior ally and control transfer',()=>{setup();let p=hold(1),q=g.byId(5);pos(p,320,125);pos(q,450,83);g.aim(q.x,q.y);assert.ok(g.pass(p));assert.equal(g.ball.target,q.id);steps(.6);assert.equal(g.ball.holder,q.id);assert.equal(g.selected,q.id);assert.equal(g.stats.passes,1)});
@@ -75,5 +75,47 @@ test('Space keeps a full gauge, C requires and spends it, aiming turns smoothly'
   p.gauge=100;g.press('Space');g.releaseKey('Space');assert.equal(g.ball.skill,false);assert.equal(p.gauge,100);
   hold(0);p.gauge=90;g.press('KeyC');g.releaseKey('KeyC');assert.equal(g.ball.holder,0);
   p.gauge=100;g.press('KeyC');assert.ok(g.ball.skill);assert.equal(p.gauge,0);
+});
+function throwFrom(id,x,y,dx,dy,target=null){const p=hold(id);pos(p,x,y);p.gauge=0;g.launch(p,dx,dy,.8,target);return p}
+test('perimeter throws become ours when they touch a friendly infield cat',()=>{
+  for(const side of [0,1]){
+    setup();for(const p of g.players)if(!p.outer)pos(p,p.side?700:100,p.bounds.b);
+    const mate=g.byId(side*100+1);pos(mate,side?500:300,200);mate.dash=0;
+    throwFrom(side*100+6,side?40:760,200,side?1:-1,0);
+    for(const p of g.live(1-side))p.alive=p.id%100===0;
+    for(let i=0;i<120&&g.ball.state==='shot';i++){pos(mate,side?500:300,200);g.update(1/120)}
+    assert.equal(g.ball.state,'held');assert.equal(g.ball.holder,mate.id);if(!side)assert.equal(g.selected,mate.id)
+  }
+});
+test('infield throws still pass through friendly infield cats',()=>{
+  setup();for(const p of g.live(1))pos(p,700,340);const mate=g.byId(0);pos(mate,250,200);
+  throwFrom(1,180,200,1,0);for(let i=0;i<30;i++){pos(mate,250,200);g.update(1/120)}
+  assert.equal(g.ball.state,'shot');assert.ok(g.ball.x>270)
+});
+test('dash covers about twice the old distance and stays in bounds',()=>{
+  setup();g.ball.lock=999;const p=g.active;pos(p,150,220);p.dir=0;g.press('KeyZ');g.releaseKey('KeyZ');steps(.5);
+  assert.ok(p.x-150>70&&p.x-150<110,'dash '+(p.x-150));
+  pos(p,380,220);p.cooldown=0;p.dir=0;g.press('KeyZ');steps(.5);assert.ok(p.x<=p.bounds.r)
+});
+test('C fires support skills without the ball and arms throwing skills until pickup',()=>{
+  setup();let p=g.byId(3);g.choose(3);p.gauge=100;g.press('KeyC');g.releaseKey('KeyC');assert.equal(p.shield,6);assert.equal(p.gauge,0);
+  p=g.byId(1);g.choose(1);p.gauge=100;g.press('KeyC');assert.ok(p.queued>0);assert.equal(p.gauge,100);
+  g.pick(p);steps(.02);assert.equal(g.ball.state,'shot');assert.ok(g.ball.skill);assert.equal(p.queued,0)
+});
+test('a loose ball outside hands control to our nearest exterior cat and back',()=>{
+  for(const [x,y,id] of [[560,80,5],[762,220,6],[560,368,7]]){
+    setup();g.choose(2);g.drop(x,y,1);steps(.02);assert.equal(g.selected,id);
+    g.pick(g.byId(105));steps(.02);assert.equal(g.selected,2)
+  }
+  setup();g.choose(2);g.drop(200,80,1);steps(.02);assert.equal(g.selected,2,'opponent side of the perimeter');
+  g.drop(560,80,1);steps(.02);assert.equal(g.selected,5);g.press('KeyX');g.releaseKey('KeyX');steps(.02);assert.ok(!g.active.outer)
+});
+test('Bengal Spirit cats have their own skills',()=>{
+  const spirit=role=>{setup(4,1);const p=hold(role);p.gauge=100;return p};
+  let p=spirit(0);g.attack(p,1);assert.ok(g.live(0).every(q=>q.shield===3));
+  p=spirit(1);g.launch(p,1,0,.5,null);let v=Math.hypot(g.ball.vx,g.ball.vy);for(const q of g.live(1))pos(q,700,340);steps(.2);assert.ok(Math.hypot(g.ball.vx,g.ball.vy)>v*1.3);
+  p=spirit(2);pos(p,100,220);for(const q of g.live(1))pos(q,700,340);g.launch(p,1,0,.5,null);let turnsUp=false,turnsDown=false;for(let i=0;i<70;i++){g.update(1/120);turnsUp||=g.ball.vy<-20;turnsDown||=g.ball.vy>20}assert.ok(turnsUp&&turnsDown);
+  p=spirit(3);pos(p,380,220);const a=g.byId(100),b=g.byId(101);pos(a,440,220);pos(b,460,270);a.cooldown=b.cooldown=4;g.launch(p,1,0,1,null);steps(.15);assert.ok(!a.alive&&b.stagger>0);
+  p=spirit(4);g.launch(p,1,0,.5,null);v=Math.hypot(g.ball.vx,g.ball.vy);p=spirit(4);g.byId(0).alive=g.byId(1).alive=false;g.launch(p,1,0,.5,null);assert.ok(Math.hypot(g.ball.vx,g.ball.vy)>v*1.1)
 });
 console.log('All engine checks passed.');

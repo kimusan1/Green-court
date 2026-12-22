@@ -1,14 +1,14 @@
 'use strict';
-/* GREEN COURT v3.1: Canvas scene graph, hit regions and touch coordinate transforms.
+/* GREEN COURT v3.2: Canvas scene graph, hit regions and touch coordinate transforms.
    The DOM is only a bootstrap surface; no HTML menus, buttons, HUD or dialog. */
 (()=>{
-const canvas=document.getElementById('game'),c=canvas.getContext('2d'),g=new DodgeGame({infieldCount:5});
+const canvas=document.getElementById('game'),c=canvas.getContext('2d'),g=new DodgeGame();
 const surface=(w,h)=>{const a=document.createElement('canvas');a.width=w;a.height=h;return a};
 const world=surface(W,H),glow=surface(32,18),renderer=new Renderer(world,g);
 const C={ink:'#12261d',sub:'#56685d',surface:'#ffffff',soft:'#ebf1ea',softDown:'#d9e4d8',line:'#d3ded3',grass:'#2c7a4c',grassAlt:'#297347',chalk:'#ffffff',onGrass:'#e2f3e2',hud:'#10231beb',hudLine:'#ffffff24',hudSub:'#b9cdbf',primary:'#ff9a4d',primaryDown:'#ee8434',warn:'#ffb057'};
-let chosenTeam=0,chosenFormat=5,chosenRole=0,difficulty='normal',sound=false,audio=null,tutorialSeen=false;
+let chosenTeam=0,chosenRole=0,difficulty='normal',sound=false,audio=null,tutorialSeen=false;
 let layout={},buttons=[],focusId='',hoverId='',pressed=null,gesture=null,last=performance.now(),acc=0,lastViewport='',forcedLandscape=false,glowKey='';
-const STEP=1/120,TUTORIAL_KEY='greenCourtTutorial:v2.1';
+const INFIELD=5,TUTORIAL_INFIELD=2,STEP=1/120,TUTORIAL_KEY='greenCourtTutorial:v2.1';
 try{tutorialSeen=window.localStorage?.getItem(TUTORIAL_KEY)==='done'}catch{}
 const reducedMotion=()=>!!window.matchMedia?.('(prefers-reduced-motion:reduce)')?.matches;
 // [title, keyboard hint, touch hint]
@@ -104,8 +104,8 @@ const soundLabel=()=>sound?'소리 끄기':'소리 켜기';
 function toggleSound(){sound=!sound;beep('switch')}
 function cancelGesture(){if(gesture?.charged){g.charging=false;g.charge=0}gesture=null;pressed=null;g.touchVector=[0,0]}
 function transition(){cancelGesture();g.clearInput();focusId='';hoverId='';refresh(true);canvas.focus({preventScroll:true})}
-function beginMatch(rival=null){g.infieldCount=chosenFormat;g.start(chosenTeam,rival,difficulty);transition()}
-function beginTutorial(){g.infieldCount=chosenFormat;g.beginTraining(chosenTeam,null,difficulty);transition()}
+function beginMatch(rival=null){g.infieldCount=INFIELD;g.start(chosenTeam,rival,difficulty);transition()}
+function beginTutorial(){g.infieldCount=TUTORIAL_INFIELD;g.beginTraining(chosenTeam,null,difficulty);transition()}
 function start(){tutorialSeen?beginMatch():beginTutorial()}
 function completeTraining(){markTutorialSeen();beginMatch()}
 function showLobby(){g.lobby();transition()}
@@ -152,19 +152,17 @@ function teamTile(i,x,y,w,h){
 }
 function settings(x,y,w){
  text('팀',x,y+6,13,C.sub,'left',650);
- for(let i=0;i<4;i++)teamTile(i,x+i%2*((w+8)/2),y+20+Math.floor(i/2)*66,(w-8)/2,58);
- text('인원',x,y+163,13,C.sub,'left',650);
- segmented([[5,'내야 5 + 외야 3'],[2,'내야 2 + 외야 3']].map(([n,label])=>['format'+n,label,chosenFormat===n,()=>{chosenFormat=n;if(chosenRole<5&&chosenRole>=n)chosenRole=0}]),x,y+176,w,40);
+ TEAM.forEach((_,i)=>{const wide=i===TEAM.length-1&&i%2===0;teamTile(i,x+i%2*((w+8)/2),y+20+Math.floor(i/2)*66,wide?w:(w-8)/2,58)});
  text('난이도',x,y+233,13,C.sub,'left',650);
  segmented([['easy','입문'],['normal','일반'],['hard','도전']].map(([d,label])=>['level'+d,label,difficulty===d,()=>difficulty=d]),x,y+246,w,40)
 }
 /* The whole squad stands on the lawn; picking a cat explains its skill. */
 function squad(x,w,back,front,backScale,frontScale){
- const now=reducedMotion()?0:performance.now()/420,rows=[[[5,6,7],back,backScale],[Array.from({length:chosenFormat},(_,i)=>i),front,frontScale]];
+ const now=reducedMotion()?0:performance.now()/420,rows=[[[5,6,7],back,backScale],[Array.from({length:INFIELD},(_,i)=>i),front,frontScale]];
  for(const [roles,feet,scale] of rows){
   const gap=Math.min(w/roles.length,(roles.length===3?72:54)*scale),left=x+w/2-gap*(roles.length-1)/2;
   roles.forEach((role,i)=>{
-   const cx=left+i*gap,id='role'+role,on=role===chosenRole,r=ROLES[role];
+   const cx=left+i*gap,id='role'+role,on=role===chosenRole,r=roleInfo(chosenTeam,role);
    hit(id,r.name+', '+r.role+', '+r.skill+', '+r.desc,cx-gap/2,feet-42*scale,gap,46*scale,()=>{chosenRole=role;beep('switch')});
    c.beginPath();c.ellipse(cx,feet+2,15*scale,5*scale,0,0,Math.PI*2);c.fillStyle=on?C.chalk:'#0d2f1d59';c.fill();
    cat(chosenTeam,role,cx,feet-(on?Math.abs(Math.sin(now))*4*scale/2:0),scale);
@@ -173,7 +171,7 @@ function squad(x,w,back,front,backScale,frontScale){
  }
 }
 function skillCard(x,y,w){
- const r=ROLES[chosenRole];box(x,y,w,46,14,C.hud);avatar(chosenTeam,chosenRole,x+7,y+7,32);
+ const r=roleInfo(chosenTeam,chosenRole);box(x,y,w,46,14,C.hud);avatar(chosenTeam,chosenRole,x+7,y+7,32);
  text(r.name+' · '+r.role,x+49,y+15,12,C.hudSub,'left',600,w*.36);
  text(r.skill,x+49,y+32,14,C.chalk,'left',750,w*.36);
  text(r.desc,x+w-14,y+23,13,C.chalk,'right',500,w*.64-68)
@@ -232,10 +230,10 @@ function lesson(x,y,w){
 }
 function activePanel(cx,y){
  const p=g.active;if(!p)return;
- const role=ROLES[p.role],w=372,h=38,x=cx-w/2,ready=p.gauge>=99.999,t=TEAM[g.team],gx=x+184,gw=w-196;
+ const role=g.roleOf(p),w=372,h=38,x=cx-w/2,ready=p.gauge>=99.999,t=TEAM[g.team],gx=x+184,gw=w-196;
  box(x,y,w,h,12,C.hud,ready?C.primary:C.hudLine,ready?2:1);avatar(g.team,p.role,x+5,y+5,28);
  text(role.name+' · '+role.role,x+41,y+12,12,C.hudSub,'left',600,136);text(role.skill,x+41,y+27,13,C.chalk,'left',750,136);
- text(ready?'스킬 준비 완료':g.ball.holder===p.id?'공 보유':'스킬 충전',gx,y+12,12,ready?C.warn:C.hudSub,'left',650);
+ text(p.queued>0?'공 잡으면 발사':ready?'스킬 준비 완료':g.ball.holder===p.id?'공 보유':'스킬 충전',gx,y+12,12,ready?C.warn:C.hudSub,'left',650);
  text(Math.floor(p.gauge)+'%',gx+gw,y+12,12,C.chalk,'right',700);
  box(gx,y+23,gw,7,3.5,'#ffffff2e');if(p.gauge>1)box(gx,y+23,Math.max(7,gw*p.gauge/100),7,3.5,ready?C.primary:t.color)
 }
@@ -273,7 +271,7 @@ function keyboardDialog(){
  const {width:w,height:h}=layout,dw=540,dh=346,x=(w-dw)/2,y=(h-dh)/2,cols=[x+72,x+148,x+356];card(x,y,dw,dh,24);
  text('키보드 조작',x+24,y+32,21,C.ink,'left',800);
  text('공이 있을 때',cols[1],y+66,13,C.sub,'left',650);text('공이 없을 때',cols[2],y+66,13,C.sub,'left',650);
- [['Space','던지기 · 길게 눌러 차지','타이밍 캐치'],['X','패스','내야 선수 교대'],['Z','대시','대시'],['C','스킬 던지기 · 게이지 100%','']].forEach(([key,a,d],i)=>{
+ [['Space','던지기 · 길게 눌러 차지','타이밍 캐치'],['X','패스','내야 선수 교대'],['Z','대시','대시'],['C','스킬 발사 · 게이지 100%','스킬 사용 또는 예약']].forEach(([key,a,d],i)=>{
   const cy=y+97+i*38;if(i)rect(x+24,cy-19,dw-48,1,C.soft);
   keycap(key,cols[0],cy,key==='Space'?68:32);text(a,cols[1],cy,15,C.ink,'left',550);text(d||'—',cols[2],cy,15,d?C.ink:C.sub,'left',550)
  });
@@ -369,6 +367,6 @@ function frame(now){
  while(g.events.length)beep(g.events.shift().type);
  refresh();requestAnimationFrame(frame)
 }
-window.getGameState=()=>({...g.snapshot(),forcedLandscape,ui:{...layout,chosenTeam,chosenFormat,difficulty,tutorialSeen,buttons:buttons.map(({action,...b})=>b)}});
+window.getGameState=()=>({...g.snapshot(),forcedLandscape,ui:{...layout,chosenTeam,difficulty,tutorialSeen,buttons:buttons.map(({action,...b})=>b)}});
 refresh();requestAnimationFrame(frame);
 })();
