@@ -184,7 +184,24 @@ class DodgeGame {
    })
  }
  ai(p,dt,chaser){
-   const b=this.ball,holder=this.byId(b.holder),hold=holder?.id===p.id;let dx=p.homeX-p.x,dy=p.homeY-p.y;
+   const b=this.ball,holder=this.byId(b.holder),hold=holder?.id===p.id;
+   // Stagger the routes so teammates keep moving without marching in sync.
+   const phase=this.clock*(1.35+.08*p.role)+p.id*2.4;
+   let dx,dy;
+   if(p.outer){
+     const vertical=p.bounds.axis==='y',pos=vertical?p.y:p.x;
+     const lo=vertical?p.bounds.t:p.bounds.l,hi=vertical?p.bounds.b:p.bounds.r;
+     if(!p.patrolDir)p.patrolDir=p.id%3===0?-1:1;
+     if(pos<=lo+12)p.patrolDir=1;
+     if(pos>=hi-12)p.patrolDir=-1;
+     dx=vertical?0:p.patrolDir;
+     dy=vertical?p.patrolDir:0;
+   }else{
+     const supporting=holder?.side===p.side&&!hold;
+     const center=p.homeX+(supporting?(p.side?-1:1)*36:0);
+     dx=center+26*Math.cos(phase)-p.x;
+     dy=p.homeY+23*Math.sin(phase)-p.y;
+   }
    let speed=p.side===0?90:this.level==='hard'?108:this.level==='easy'?68:88;
    if(hold){
      const enemy=this.opponents(p).sort((a,b)=>dist(p,a)-dist(p,b))[0];if(!enemy){this.steer(p,0,0,0,dt);return}
@@ -196,21 +213,23 @@ class DodgeGame {
        else if(all.length&&p.outer&&this.random()<.22){let q=all.filter(q=>!q.outer).sort((a,b)=>dist(p,a)-dist(p,b))[0];if(q)this.launch(p,q.x-p.x,q.y-p.y,.2,q);else this.attack(p,.48,p.dir)}
        else{let err=p.side===0?.10:this.level==='hard'?.045:this.level==='easy'?.34:.15;this.attack(p,.36+this.random()*.55,p.dir+(this.random()*2-1)*err)}
      }
-     const goal=project(p,p.x+(p.side?-1:1)*70,enemy.y);
-     this.steer(p,goal.x-p.x,goal.y-p.y,speed*.54,dt);return
+     this.steer(p,dx,dy,speed*.54,dt);return
    }
-   if(chaser?.p===p){dx=chaser.target.x-p.x;dy=chaser.target.y-p.y;speed*=1.12}
-   if(b.state==='pass'&&b.target===p.id){const goal=project(p,b.x,b.y);dx=goal.x-p.x;dy=goal.y-p.y;speed*=.75}
-   if(b.state==='held'&&holder?.side===p.side&&!p.outer){const f=FIELD[p.side],x=p.side?f.l+65:f.r-65;dx=x-p.x;dy=p.homeY-p.y;speed*=.64}
+   if(chaser?.p===p&&dist(p,chaser.target)>3){
+     dx=chaser.target.x-p.x;dy=chaser.target.y-p.y;speed*=1.12
+   }else if(b.state==='pass'&&b.target===p.id){
+     const goal=project(p,b.x,b.y);
+     if(dist(p,goal)>3){dx=goal.x-p.x;dy=goal.y-p.y}
+     speed*=.75
+   }else speed=p.outer?speed*.65:Math.min(speed,8*len(dx,dy));
    if(b.state==='shot'&&b.owner!==p.side&&p.cooldown<=0&&p.catchWindow<=0){
      const bx=b.x-p.x,by=b.y-p.y,vel=len(b.vx,b.vy),ahead=-(bx*b.vx+by*b.vy)/(vel*vel||1),near=len(bx+b.vx*ahead,by+b.vy*ahead);
      if(ahead>0&&ahead<.22&&near<26&&dist(p,b)<120){
        let chance=p.side===0?.45:this.level==='hard'?.76:this.level==='easy'?.18:.44;p.cooldown=.85;
-       if(this.random()<chance){if(this.random()<.45||p.outer){p.catchWindow=.30;dx=0;dy=0}else{let [nx,ny]=norm(-b.vy,b.vx);if((p.y-b.y)*ny+(p.x-b.x)*nx<0){nx=-nx;ny=-ny}p.dash=.16;p.dashX=nx;p.dashY=ny}}
+       if(this.random()<chance){if(this.random()<.45||p.outer){p.catchWindow=.30}else{let [nx,ny]=norm(-b.vy,b.vx);if((p.y-b.y)*ny+(p.x-b.x)*nx<0){nx=-nx;ny=-ny}p.dash=.16;p.dashX=nx;p.dashY=ny}}
      }
    }
-   if(p.catchWindow>0){dx=0;dy=0}
-   if(len(dx,dy)<3){dx=0;dy=0}
+   if(p.catchWindow>0)speed*=.25;
    this.steer(p,dx,dy,speed*(p.boost>0?1.45:1)*(p.slow>0?.58:1),dt)
  }
  update(dt){this.updateMatch(dt);if(this.training&&this.mode==='playing')this.updateTraining(dt)}

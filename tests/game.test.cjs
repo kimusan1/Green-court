@@ -31,4 +31,21 @@ test('stalled ball returns safely when only one inactive infield cat remains',()
 test('ordinary loose-ball pickup auto-selects the receiving teammate',()=>{setup();const recipient=g.byId(5);g.drop(recipient.x,recipient.y,0);steps(.025);assert.equal(g.ball.holder,5);assert.equal(g.selected,5);g.press('KeyC');assert.equal(g.selected,5);g.releaseKey('KeyC');g.attack(recipient,.2);g.switchPlayer();assert.notEqual(g.selected,5)});
 test('opponent pickup never changes selected friendly cat',()=>{setup();let old=g.selected;g.pick(g.byId(106));assert.equal(g.selected,old);assert.equal(g.ball.owner,1)});
 test('all five interactive tutorial tasks lead to completion, no match clock loss',()=>{g=new DodgeGame({random:rng()});g.beginTraining(0,1);assert.equal(g.training.step,0);g.press('ArrowRight');steps(.4);g.releaseKey('ArrowRight');assert.equal(g.training.step,1);g.press('ArrowRight');steps(.6);g.releaseKey('ArrowRight');assert.equal(g.training.step,2);g.press('KeyX');g.releaseKey('KeyX');steps(.6);assert.equal(g.training.step,3);assert.equal(g.active.gauge,100);g.press('Space');steps(.6);g.releaseKey('Space');steps(1);assert.equal(g.training.step,4);assert.equal(g.ball.state,'shot');let t=0;while(g.ball.x-g.active.x>30&&t++<300)steps(1/120);g.press('KeyZ');g.releaseKey('KeyZ');steps(.3);assert.equal(g.mode,'trainingend');assert.equal(g.training.step,5);assert.equal(g.remaining,90);g.start(0,1);assert.equal(g.training,null);assert.equal(g.countdown,2.6)});
+test('only the controlled cat stays still while holding, in both formats',()=>{
+  for(const infieldCount of [2,5]){
+    g=new DodgeGame({random:rng(),infieldCount});
+    g.start(0,1);g.countdown=0;
+    const carrier=hold(0);
+    for(let i=0;i<14;i++){
+      const before=g.players.map(p=>[p.x,p.y]);
+      steps(.5);
+      g.players.forEach((p,j)=>{
+        const [x,y]=before[j],move=Math.hypot(p.x-x,p.y-y);
+        if(p===carrier)assert.equal(move,0);
+        else assert.ok(move>.01,'stationary AI '+p.id);
+        assert.deepEqual(project(p,p.x,p.y),{x:p.x,y:p.y});
+      });
+    }
+  }
+});
 console.log('All engine checks passed.');
