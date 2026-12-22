@@ -1,5 +1,5 @@
 'use strict';
-/* GREEN COURT v3.3 — original pixel cat dodgeball, no external assets. */
+/* GREEN COURT v3.4 — original pixel cat dodgeball, no external assets. */
 const W=800,H=450,PORTRAIT_PAD=10;
 const viewPoint=(x,y,portrait)=>portrait?{x:H-y,y:x+PORTRAIT_PAD}:{x,y};
 const worldPoint=(x,y,portrait)=>portrait?{x:y-PORTRAIT_PAD,y:H-x}:{x,y};
@@ -47,6 +47,11 @@ const roleInfo=(team,role)=>(TEAM[team].roles||ROLES)[role];
 // Skills that help the team directly and therefore work without the ball.
 const SUPPORT=new Set(['speed','shield','rally','relay','guard','roar']);
 // The big shield: half its length, distance from the caster, seconds, and hits it can take.
+/* Opposing AI per difficulty: run speed, seconds holding the ball, aim error in radians,
+   the chance to react to an incoming throw, and the chance to spend a full gauge on a throw. */
+const LEVELS={easy:{speed:54,hold:2.7,error:.55,react:.07,special:.3},normal:{speed:80,hold:1.4,error:.24,react:.32,special:1},hard:{speed:104,hold:.8,error:.08,react:.62,special:1}};
+// Loose balls: AI chase multiplier, pickup reach, and when a stuck or ignored ball starts to roll.
+const LOOSE={chase:1.6,reach:29,rescue:.4,roll:2.2,rescueSpeed:150,rollSpeed:150,outerRun:165};
 const WALL={half:80,gap:30,life:6,hp:3};
 const DASH_SPEED=340,DASH_TIME=.25;
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),len=(x,y)=>Math.hypot(x,y),dist=(a,b)=>len(a.x-b.x,a.y-b.y);
@@ -235,6 +240,7 @@ class DodgeGame {
    b.state=passTarget?'pass':'shot';b.holder=null;b.owner=p.side;b.shooter=p.id;b.x=p.x+nx*13;b.y=p.y+ny*13;b.prevX=b.x;b.prevY=b.y;b.vx=nx*speed;b.vy=ny*speed;b.trail=[];p.dir=Math.atan2(ny,nx);p.hold=0;p.wind=.22;
    this.charging=false;this.charge=0;this.burst(b.x,b.y-8,skill?team.effect:'#ffe8a6',passTarget?5:10);this.emit(passTarget?'pass':'throw');
    if(p.side===1&&!passTarget)this.defend();
+   if(p.side===0&&p.outer&&!passTarget&&!this.training&&p.id===this.selected)this.returnToInfield();
    return true
  }
  dodge(p){
@@ -273,17 +279,23 @@ class DodgeGame {
    let q=project(p,p.x,p.y);if(q.x!==p.x)p.vx=0;if(q.y!==p.y)p.vy=0;p.x=q.x;p.y=q.y;p.walk+=len(p.vx,p.vy)*dt/8;
    if(len(p.vx,p.vy)>5&&this.ball.holder!==p.id&&p.catchWindow<=0)p.dir=Math.atan2(p.vy,p.vx)
  }
+ /* Leave the perimeter for the cat controlled before it, or the infield cat closest to the ball. */
+ returnToInfield(){
+   const back=this.byId(this.infieldReturn),q=back?.alive?back:this.live(0).sort((a,b)=>dist(a,this.ball)-dist(b,this.ball))[0];
+   this.infieldReturn=null;if(q)this.choose(q.id)
+ }
  /* Hand control to the friendly exterior cat when a loose ball lands on its side of the
     perimeter, then back to the infield cat if the opponents end up with the ball. */
  followOutsideBall(){
    const b=this.ball;if(this.training)return;
-   if(b.state==='loose'&&!this.outsideHandled&&isOutside(b)){
+   if(b.state==='loose'&&!this.outsideHandled&&!isOutside(b)){
+     this.outsideHandled=true;if(this.active?.outer)this.returnToInfield()
+   }else if(b.state==='loose'&&!this.outsideHandled){
      this.outsideHandled=true;
      const near=this.players.filter(p=>p.outer&&p.alive).map(p=>{const goal=project(p,b.x,b.y);return {p,miss:dist(goal,b),run:dist(p,goal)}}).sort((a,c)=>a.miss-c.miss||a.run-c.run)[0]?.p;
      if(near?.side===0){const from=this.active;if(from&&!from.outer)this.infieldReturn=from.id;this.choose(near.id)}
    }else if(b.state==='held'&&b.owner===1&&this.infieldReturn!==null){
-     const back=this.byId(this.infieldReturn),q=back?.alive?back:this.live(0)[0];this.infieldReturn=null;
-     if(this.active?.outer&&q)this.choose(q.id)
+     if(this.active?.outer)this.returnToInfield();else this.infieldReturn=null
    }
  }
  seekBall(){
@@ -312,21 +324,21 @@ class DodgeGame {
      dx=center+26*Math.cos(phase)-p.x;
      dy=p.homeY+23*Math.sin(phase)-p.y;
    }
-   let speed=p.side===0?90:this.level==='hard'?108:this.level==='easy'?68:88;
+   const skill=LEVELS[this.level]||LEVELS.normal;let speed=p.side===0?90:skill.speed;
    if(hold){
      const enemy=this.opponents(p).sort((a,b)=>dist(p,a)-dist(p,b))[0];if(!enemy){this.steer(p,0,0,0,dt);return}
      p.hold+=dt;p.dir=Math.atan2(enemy.y-p.y,enemy.x-p.x);
-     let limit=p.side===0?1.15:this.level==='hard'?.68:this.level==='easy'?1.8:1.18;
+     let limit=p.side===0?1.15:skill.hold;
      if(p.hold>limit){
        let human=this.active;let all=this.allies(p);
        if(p.side===0&&human&&human.id!==p.id&&dist(p,human)<430&&this.random()<.56)this.launch(p,human.x-p.x,human.y-p.y,.22,human);
        else if(all.length&&p.outer&&this.random()<.22){let q=all.filter(q=>!q.outer).sort((a,b)=>dist(p,a)-dist(p,b))[0];if(q)this.launch(p,q.x-p.x,q.y-p.y,.2,q);else this.attack(p,.48,p.dir)}
-       else{let err=p.side===0?.10:this.level==='hard'?.045:this.level==='easy'?.34:.15;this.attack(p,.36+this.random()*.55,p.dir+(this.random()*2-1)*err)}
+       else{let err=p.side===0?.10:skill.error;this.attack(p,.36+this.random()*.55,p.dir+(this.random()*2-1)*err,p.side===0||this.random()<skill.special)}
      }
      this.steer(p,dx,dy,speed*.54,dt);return
    }
    if(chaser?.p===p&&dist(p,chaser.target)>3){
-     dx=chaser.target.x-p.x;dy=chaser.target.y-p.y;speed*=1.12
+     dx=chaser.target.x-p.x;dy=chaser.target.y-p.y;speed*=LOOSE.chase
    }else if(b.state==='pass'&&b.target===p.id){
      const goal=project(p,b.x,b.y);
      if(dist(p,goal)>3){dx=goal.x-p.x;dy=goal.y-p.y}
@@ -335,7 +347,7 @@ class DodgeGame {
    if(b.state==='shot'&&b.owner!==p.side&&p.cooldown<=0&&p.catchWindow<=0){
      const bx=b.x-p.x,by=b.y-p.y,vel=len(b.vx,b.vy),ahead=-(bx*b.vx+by*b.vy)/(vel*vel||1),near=len(bx+b.vx*ahead,by+b.vy*ahead);
      if(ahead>0&&ahead<.22&&near<26&&dist(p,b)<120){
-       let chance=p.side===0?.45:this.level==='hard'?.76:this.level==='easy'?.18:.44;p.cooldown=.85;
+       let chance=p.side===0?.45:skill.react;p.cooldown=.85;
        if(this.random()<chance){if(this.random()<.45||p.outer){p.catchWindow=.30}else{let [nx,ny]=norm(-b.vy,b.vx);if((p.y-b.y)*ny+(p.x-b.x)*nx<0){nx=-nx;ny=-ny}p.dash=.16;p.dashX=nx;p.dashY=ny}}
      }
    }
@@ -373,7 +385,7 @@ class DodgeGame {
        this.aimPointer=null
      }
      else if(holding&&this.aimPointer)p.dir=Math.atan2(this.aimPointer.y-p.y,this.aimPointer.x-p.x);
-     let speed=(holding?91:116)*(p.boost>0?1.42:1)*(p.slow>0?.58:1);
+     let speed=(holding?91:p.outer&&this.ball.state==='loose'?LOOSE.outerRun:116)*(p.boost>0?1.42:1)*(p.slow>0?.58:1);
      this.steer(p,dx,dy,speed,dt);
    }
    // Gentle separation only for players sharing a court or lane. Preserve all legal positions.
@@ -390,20 +402,20 @@ class DodgeGame {
    if(b.state==='loose'){
      b.lock=Math.max(0,b.lock-dt);b.looseTime+=dt;
      if(b.lock<=0){
-       const candidates=this.players.filter(p=>canCollect(p,b)&&(!this.training||this.training.step===1&&p.id===this.selected)&&dist(p,b)<26).sort((a,b2)=>dist(a,b)-dist(b2,b));
+       const candidates=this.players.filter(p=>canCollect(p,b)&&(!this.training||this.training.step===1&&p.id===this.selected)&&dist(p,b)<LOOSE.reach).sort((a,b2)=>dist(a,b)-dist(b2,b));
        if(candidates.length){this.pick(candidates[0]);return}
      }
      // Rescue unreachable balls in the gaps between court and exterior lanes.
-     if(!this.training&&b.looseTime>1.45){
+     if(!this.training&&b.looseTime>LOOSE.rescue){
        let closest=this.players.filter(p=>canCollect(p,b)).map(p=>({p,goal:project(p,b.x,b.y)})).sort((a,c)=>dist(a.goal,b)-dist(c.goal,b))[0];
-       if(closest&&dist(closest.goal,b)>24){let [dx,dy]=norm(closest.goal.x-b.x,closest.goal.y-b.y);b.x+=dx*75*dt;b.y+=dy*75*dt;b.kickoff=false}
+       if(closest&&dist(closest.goal,b)>24){let [dx,dy]=norm(closest.goal.x-b.x,closest.goal.y-b.y);b.x+=dx*LOOSE.rescueSpeed*dt;b.y+=dy*LOOSE.rescueSpeed*dt;b.kickoff=false}
      }
-     if(!this.training&&b.looseTime>5){
+     if(!this.training&&b.looseTime>LOOSE.roll){
        // A stalled rally should never require the inactive last infield cat to chase a ball.
        // Roll toward the closest eligible cat so play continues without teleporting.
        const q=this.players.filter(p=>canCollect(p,b)).sort((a,c)=>dist(a,b)-dist(c,b))[0];
        if(q){if(!b.returning){b.returning=true;this.float(b.x,b.y-14,'BALL RETURN','#fff1ad')}
-         const [dx,dy]=norm(q.x-b.x,q.y-b.y);b.x=clamp(b.x+dx*110*dt,BOUNDS.l,BOUNDS.r);b.y=clamp(b.y+dy*110*dt,BOUNDS.t,BOUNDS.b)}
+         const [dx,dy]=norm(q.x-b.x,q.y-b.y);b.x=clamp(b.x+dx*LOOSE.rollSpeed*dt,BOUNDS.l,BOUNDS.r);b.y=clamp(b.y+dy*LOOSE.rollSpeed*dt,BOUNDS.t,BOUNDS.b)}
      }
      return
    }

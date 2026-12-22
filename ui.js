@@ -1,5 +1,5 @@
 'use strict';
-/* GREEN COURT v3.3: Canvas scene graph, hit regions and touch coordinate transforms.
+/* GREEN COURT v3.4: Canvas scene graph, hit regions and touch coordinate transforms.
    The DOM is only a bootstrap surface; no HTML menus, buttons, HUD or dialog. */
 (()=>{
 const canvas=document.getElementById('game'),c=canvas.getContext('2d'),g=new DodgeGame();

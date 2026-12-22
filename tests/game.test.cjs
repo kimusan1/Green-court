@@ -141,4 +141,12 @@ test('an opposing throw hands control to the infield cat it is aimed at',()=>{
   setup();g.choose(5);pos(g.byId(0),250,220);[1,2,3,4].forEach((id,i)=>pos(g.byId(id),100,130+i*8));enemyShot(500,220,-1,0);assert.equal(g.selected,0);
   setup();g.choose(1);pos(g.byId(1),300,220);pos(g.byId(0),200,222);enemyShot(500,220,-1,0);assert.equal(g.selected,1,'keep a cat already in the line of fire')
 });
+test('control returns to the infield after a perimeter throw or an infield loose ball',()=>{
+  setup();g.choose(2);g.drop(560,80,0);steps(.02);assert.equal(g.selected,5);const p=g.byId(5);g.pick(p);g.attack(p,.5,Math.PI/2);assert.equal(g.selected,2);
+  setup();g.pick(g.byId(6));g.byId(2).alive=false;g.attack(g.byId(6),.5,Math.PI);assert.ok(g.active.alive&&!g.active.outer);
+  setup();g.choose(5);g.drop(300,200,1);steps(.02);assert.ok(!g.active.outer)
+});
+test('teammates and rivals collect loose balls quickly',()=>{
+  for(const [x,y] of [[120,320],[330,130],[660,320],[500,120],[600,80],[200,368]]){setup();g.drop(x,y,.12);let t=0;while(g.ball.state==='loose'&&t<5){g.update(1/120);t+=1/120}assert.ok(t<2.6,x+','+y+' took '+t)}
+});
 console.log('All engine checks passed.');
