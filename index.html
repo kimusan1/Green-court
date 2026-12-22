@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta name="theme-color" content="#233d45">
-<title>GREEN COURT · 냥볼 리그</title><link rel="stylesheet" href="style.css?v=2.1">
+<title>GREEN COURT · 냥볼 리그</title><link rel="stylesheet" href="style.css?v=2.2">
 </head>
 <body>
 <main class="shell">
@@ -31,21 +31,16 @@
     <div class="trainingCopy"><div id="trainingProgress">연습 1 / 5</div><strong id="trainingTitle">이동 연습</strong><span id="trainingText"></span></div>
     <button id="trainingSkip" class="secondary">건너뛰기</button>
   </div>
-  <div class="arena" id="arena">
+  <div class="arenaSlot"><div class="arena" id="arena">
     <canvas id="game" width="800" height="450" tabindex="0" aria-label="고양이 피구 경기장"></canvas>
     <div class="overlay" id="overlay" hidden><div class="dialog" id="dialog"></div></div>
-    <div class="arenaLegend"><b>▲</b> 조작 중 <span>○</span> 외야</div>
-  </div>
+  </div></div>
   <div class="statusPanel">
     <div class="selectedInfo"><canvas id="selectedIcon" width="48" height="48" aria-hidden="true"></canvas><div class="skillText"><div><b id="playerName"></b> <span id="roleBadge"></span></div><div id="skillName" class="skillName"></div><div class="gaugeLine"><div class="gauge" role="progressbar" id="skillGauge" aria-label="스킬 게이지" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="skillFill"></span></div><b id="skillPct">0%</b></div></div></div>
     <div class="hint" id="hint" aria-live="polite">중앙의 공을 먼저 획득하세요!</div>
     <div class="matchStats"><span>공격 <b id="hitCount">0</b></span><span>캐치 <b id="catchCount">0</b></span><span>패스 <b id="passCount">0</b></span></div>
   </div>
-  <div class="mobileControls" aria-label="모바일 조작">
-    <div class="dpad"><button data-key="ArrowUp" aria-label="위">▲</button><button data-key="ArrowLeft" aria-label="왼쪽">◀</button><span class="dpadCenter">✚</span><button data-key="ArrowRight" aria-label="오른쪽">▶</button><button data-key="ArrowDown" aria-label="아래">▼</button></div>
-    <div class="actions"><button data-key="KeyX" class="pass">패스</button><button data-key="Space" class="attack">공격</button><button data-key="KeyC" class="switch">교대</button><button data-key="KeyZ" class="catch">캐치</button></div>
-  </div>
 </section>
-<footer><span>GREEN COURT · ORIGINAL CAT SPORTS</span><span>v2.1</span></footer>
+<footer><span>GREEN COURT · ORIGINAL CAT SPORTS</span><span>v2.2</span></footer>
 </main>
-<script src="game.js?v=2.1"></script></body></html>
+<script src="game.js?v=2.2"></script></body></html>

@@ -14,12 +14,12 @@ class El{
  querySelector(s){return s==='canvas'?this.childCanvas:null}
  addEventListener(k,f){this.events.set(k,f)}
  invoke(k,fields={}){let e={code:'',pointerId:1,clientX:0,clientY:0,currentTarget:this,preventDefault(){},...fields};this.events.get(k)?.(e);if(k==='click')this.onclick?.(e)}
- setPointerCapture(){} focus(){} getBoundingClientRect(){return {left:0,top:0,width:800,height:450}}
+ setPointerCapture(){} focus(){} getBoundingClientRect(){return {left:0,top:0,width:this.width,height:this.height}}
 }
 for(const m of markup.matchAll(/<(\w+)[^>]*\bid="([^"]+)"[^>]*>/g)){let [tag,id]=[m[1],m[2]],size=m[0].match(/width="(\d+)" height="(\d+)"/);all.set(id,new El(id,tag.toUpperCase(),size?+size[1]:56,size?+size[2]:56))}
 for(const m of markup.matchAll(/<button[^>]*data-(format|level|key)="([^"]+)"/g)){let el=new El('','BUTTON');el.dataset[m[1]]=m[2];buttons.push(el)}
 const document={getElementById:id=>{assert.ok(all.has(id),'missing ID '+id);return all.get(id)},createElement:tag=>new El('',tag.toUpperCase(),800,450),querySelectorAll:sel=>buttons.filter(b=>sel==='[data-key]'?b.dataset.key:sel==='[data-format]'?b.dataset.format:sel==='[data-level]'?b.dataset.level:false),addEventListener:(k,f)=>handlers.set(k,f),hidden:false,activeElement:null};
-const storage=new Map();const window={addEventListener:(k,f)=>windowHandlers.set(k,f),localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)}};let next=()=>{};let now=0;
+const storage=new Map();let portrait=false;const window={matchMedia:()=>({matches:portrait}),addEventListener:(k,f)=>windowHandlers.set(k,f),localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)}};let next=()=>{};let now=0;
 const ctx=vm.createContext({console,Math,document,window,performance:{now:()=>now},requestAnimationFrame:f=>next=f});
 vm.runInContext(src,ctx);
 const state=()=>window.getGameState();const el=id=>all.get(id);const step=ms=>{for(let i=0;i<Math.ceil(ms/16.67);i++){now+=16.67;next(now)}};
@@ -27,5 +27,28 @@ const down=code=>windowHandlers.get('keydown')({code,preventDefault(){}}),up=cod
 assert.equal(el('teamCards').children.length,4);el('teamCards').children[2].invoke('click');assert.equal(el('teamCards').children[2].attrs['aria-pressed'],'true');el('start').invoke('click');assert.equal(state().team,2);assert.equal(state().mode,'playing');assert.equal(state().players.length,16);assert.equal(state().training.step,0);assert.equal(el('trainingPanel').hidden,false);el('trainingSkip').invoke('click');assert.equal(state().training,null);assert.equal(el('trainingPanel').hidden,true);assert.equal(storage.get('greenCourtTutorial:v2.1'),'done');step(2700);assert.equal(state().countdown,0);
 let id=state().selected,x=state().players.find(p=>p.id===id).x;down('ArrowRight');step(300);up('ArrowRight');assert.ok(state().players.find(p=>p.id===id).x>x+15);
 down('Escape');step(50);assert.equal(state().mode,'paused');assert.equal(el('overlay').hidden,false);el('dialogPrimary').invoke('click');step(50);assert.equal(state().mode,'playing');
-el('home').invoke('click');assert.equal(state().mode,'menu');buttons.find(b=>b.dataset.format==='2').invoke('click');el('start').invoke('click');assert.equal(state().players.length,10);assert.equal(state().training,null);step(2700);let p=state().players.find(p=>p.id===state().selected);let y=p.y;let arrow=buttons.find(b=>b.dataset.key==='ArrowDown');arrow.invoke('pointerdown');step(300);arrow.invoke('pointerup');assert.ok(state().players.find(q=>q.id===p.id).y>y+10);
-assert.ok(!markup.includes('desktopKeys'));el('home').invoke('click');el('tutorial').invoke('click');assert.equal(state().training.step,0);assert.equal(el('trainingPanel').hidden,false);el('game').canvas.toBuffer('image/png');console.log('PASS DOM integration: first-run tutorial, skip and persistence, replay tutorial, team cards, joined court, keyboard, pause/resume, simulated pointer control.');
+el('home').invoke('click');assert.equal(state().mode,'menu');buttons.find(b=>b.dataset.format==='2').invoke('click');el('start').invoke('click');assert.equal(state().players.length,10);assert.equal(state().training,null);step(2700);
+const touch=(event,x,y,pointerId=1)=>el('game').invoke(event,{pointerType:'touch',pointerId,clientX:x,clientY:y});
+let p=state().players.find(p=>p.id===state().selected);let y=p.y;
+touch('pointerdown',300,200);touch('pointermove',300,245);step(300);touch('pointerup',300,245);assert.ok(state().players.find(q=>q.id===p.id).y>y+10);
+touch('pointerdown',300,200);touch('pointermove',300,165);step(100);touch('pointercancel',300,165);step(350);let stopped=state().players.find(q=>q.id===state().selected);assert.ok(Math.abs(stopped.vy)<5);
+assert.ok(!/desktopKeys|mobileControls|data-key=|arenaLegend/.test(markup));
+el('home').invoke('click');el('tutorial').invoke('click');assert.equal(state().training.step,0);assert.equal(el('trainingPanel').hidden,false);
+// Complete the real touch-only tutorial: drag, collect, exact teammate pass, charge, catch.
+touch('pointerdown',200,200);touch('pointermove',245,200);step(450);touch('pointerup',245,200);assert.equal(state().training.step,1);
+p=state().players.find(p=>p.id===state().selected);let b=state().ball;
+touch('pointerdown',200,200);touch('pointermove',200+b.x-p.x,200+b.y-p.y);step(800);touch('pointerup',240,200);assert.equal(state().training.step,2);
+let ally=state().players.find(q=>q.side===0&&q.alive&&!q.outer&&q.id!==state().selected);
+touch('pointerdown',ally.x,ally.y-16);touch('pointerup',ally.x,ally.y-16);step(800);assert.equal(state().training.step,3);assert.equal(state().selected,ally.id);
+p=state().players.find(p=>p.id===state().selected);touch('pointerdown',650,225);step(450);assert.ok(state().charging&&state().charge>.5);touch('pointermove',675,225);step(100);touch('pointerup',675,225);assert.equal(state().ball.holder,p.id);assert.equal(state().charging,false);
+touch('pointerdown',650,225);step(800);assert.ok(state().charge>.95);touch('pointerup',650,225);step(200);assert.equal(state().training.step,4);
+for(let i=0;i<200&&state().training.step===4;i++){let s=state(),p=s.players.find(q=>q.id===s.selected);if(s.ball.state==='shot'&&s.ball.owner===1&&Math.abs(s.ball.x-p.x)<45){touch('pointerdown',p.x,p.y-16);touch('pointerup',p.x,p.y-16)}step(20)}
+assert.equal(state().training.step,5);assert.equal(state().mode,'trainingend');
+el('home').invoke('click');portrait=true;windowHandlers.get('resize')();assert.equal(state().viewPortrait,true);assert.equal(el('game').width,450);assert.equal(el('game').height,820);
+el('tutorial').invoke('click');p=state().players.find(p=>p.id===state().selected);touch('pointerdown',200,200);touch('pointermove',200,245);step(450);touch('pointerup',200,245);assert.ok(state().players.find(q=>q.id===p.id).x>p.x+25);assert.equal(state().training.step,1);
+p=state().players.find(p=>p.id===state().selected);b=state().ball;touch('pointerdown',200,200);touch('pointermove',200-(b.y-p.y),200+(b.x-p.x));step(800);touch('pointerup',200,245);assert.equal(state().training.step,2);
+ally=state().players.find(q=>q.side===0&&q.alive&&!q.outer&&q.id!==state().selected);
+touch('pointerdown',450-ally.y,ally.x+10-16);touch('pointerup',450-ally.y,ally.x+10-16);step(800);assert.equal(state().training.step,3);assert.equal(state().selected,ally.id);
+touch('pointerdown',225,660);step(800);assert.ok(state().charge>.95);touch('pointerup',225,660);step(100);assert.equal(state().training.step,4);
+portrait=false;windowHandlers.get('resize')();assert.equal(state().viewPortrait,false);assert.equal(el('game').width,800);assert.equal(el('game').height,450);
+el('game').canvas.toBuffer('image/png');console.log('PASS DOM integration: no key overlay, keyboard movement, touch drag/cancel, pass, hold-to-charge, drag does not fire, catch, full touch-only tutorial, portrait movement/pass/attack and orientation changes, replay, pause and persistence.');
