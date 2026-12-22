@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta name="theme-color" content="#233d45">
-<title>GREEN COURT · 냥볼 리그</title><link rel="stylesheet" href="style.css">
+<title>GREEN COURT · 냥볼 리그</title><link rel="stylesheet" href="style.css?v=2.1">
 </head>
 <body>
 <main class="shell">
@@ -12,13 +12,13 @@
 </header>
 <section id="lobby" class="lobby">
   <div class="hero">
-    <div class="heroCopy"><span class="kicker">NEKO DODGE LEAGUE</span><h1>냥볼 리그<span>!</span></h1><p>고양이 팀을 이끌고 초록 코트를 제패하자.</p><div class="rulesLine"><span id="infieldBadge">5인 내야</span><span>4방향 외야</span><span>3판 2선승</span></div></div>
+    <div class="heroCopy"><span class="kicker">NEKO DODGE LEAGUE</span><h1>냥볼 리그<span>!</span></h1><p>고양이 팀을 이끌고 초록 코트를 제패하자.</p><div class="rulesLine"><span id="infieldBadge">5인 내야</span><span>3방향 외야</span><span>3판 2선승</span></div></div>
     <canvas id="heroCanvas" width="320" height="144" aria-label="고양이들이 초록 피구 코트에서 경기하는 모습"></canvas>
   </div>
   <div class="selection">
     <div class="sectionHead"><h2>팀 선택</h2><p>고유 특성과 스킬을 활용하세요.</p></div>
     <div id="teamCards" class="teamCards" role="group" aria-label="고양이 팀 선택"></div>
-    <div class="lobbyBottom"><div class="lobbyOptions"><div><label class="label">팀 구성 (내야+외야)</label><div class="difficulty" id="format"><button data-format="5" class="active" aria-pressed="true">5 + 4</button><button data-format="1" aria-pressed="false">1 + 4</button></div></div><div><label class="label">난이도</label><div class="difficulty" id="difficulty"><button data-level="easy">입문</button><button class="active" data-level="normal">일반</button><button data-level="hard">도전</button></div></div></div><button class="primary" id="start">경기 시작 <span>▶</span></button></div>
+    <div class="lobbyBottom"><div class="lobbyOptions"><div><label class="label">팀 구성 (내야+외야)</label><div class="difficulty" id="format"><button data-format="5" class="active" aria-pressed="true">5 + 3</button><button data-format="2" aria-pressed="false">2 + 3</button></div></div><div><label class="label">난이도</label><div class="difficulty" id="difficulty"><button data-level="easy">입문</button><button class="active" data-level="normal">일반</button><button data-level="hard">도전</button></div></div></div><div class="lobbyStart"><button class="secondary" id="tutorial">튜토리얼</button><button class="primary" id="start">경기 시작 <span>▶</span></button></div></div>
   </div>
 </section>
 <section id="match" class="matchPage" hidden>
@@ -26,6 +26,10 @@
     <div class="teamHud your"><canvas id="yourIcon" width="40" height="40" aria-hidden="true"></canvas><div><div class="teamTag">나의 팀</div><strong id="yourName"></strong><div id="yourLives" class="lives"></div></div></div>
     <div class="scoreboard"><div id="roundLabel" class="roundLabel">ROUND 1 · 90s</div><div class="score" id="score">0 : 0</div><div class="roundDots" id="roundDots"></div></div>
     <div class="teamHud rival"><div><div class="teamTag">라이벌</div><strong id="rivalName"></strong><div id="rivalLives" class="lives"></div></div><canvas id="rivalIcon" width="40" height="40" aria-hidden="true"></canvas></div>
+  </div>
+  <div class="trainingPanel" id="trainingPanel" hidden>
+    <div class="trainingCopy"><div id="trainingProgress">연습 1 / 5</div><strong id="trainingTitle">이동 연습</strong><span id="trainingText"></span></div>
+    <button id="trainingSkip" class="secondary">건너뛰기</button>
   </div>
   <div class="arena" id="arena">
     <canvas id="game" width="800" height="450" tabindex="0" aria-label="고양이 피구 경기장"></canvas>
@@ -37,12 +41,11 @@
     <div class="hint" id="hint" aria-live="polite">중앙의 공을 먼저 획득하세요!</div>
     <div class="matchStats"><span>공격 <b id="hitCount">0</b></span><span>캐치 <b id="catchCount">0</b></span><span>패스 <b id="passCount">0</b></span></div>
   </div>
-  <div class="desktopKeys"><span><kbd>↑↓←→</kbd> 이동·방향</span><span><kbd>SPACE</kbd> 공격 차징</span><span><kbd>X</kbd> 패스</span><span><kbd>Z</kbd> 회피·캐치</span><span><kbd>C</kbd> 선수 교대</span><span><kbd>ESC</kbd> 정지</span></div>
   <div class="mobileControls" aria-label="모바일 조작">
     <div class="dpad"><button data-key="ArrowUp" aria-label="위">▲</button><button data-key="ArrowLeft" aria-label="왼쪽">◀</button><span class="dpadCenter">✚</span><button data-key="ArrowRight" aria-label="오른쪽">▶</button><button data-key="ArrowDown" aria-label="아래">▼</button></div>
-    <div class="actions"><button data-key="KeyX" class="pass">패스 <small>X</small></button><button data-key="Space" class="attack">공격 <small>A</small></button><button data-key="KeyC" class="switch">교대 <small>C</small></button><button data-key="KeyZ" class="catch">캐치 <small>Z</small></button></div>
+    <div class="actions"><button data-key="KeyX" class="pass">패스</button><button data-key="Space" class="attack">공격</button><button data-key="KeyC" class="switch">교대</button><button data-key="KeyZ" class="catch">캐치</button></div>
   </div>
 </section>
-<footer><span>GREEN COURT · ORIGINAL CAT SPORTS</span><span>v2.0</span></footer>
+<footer><span>GREEN COURT · ORIGINAL CAT SPORTS</span><span>v2.1</span></footer>
 </main>
-<script src="game.js"></script></body></html>
+<script src="game.js?v=2.1"></script></body></html>

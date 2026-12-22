@@ -1,8 +1,8 @@
 'use strict';
-/* GREEN COURT v2.0 — original pixel cat dodgeball, no external assets. */
+/* GREEN COURT v2.1 — original pixel cat dodgeball, no external assets. */
 const W=800,H=450;
-const FIELD=[{l:83,r:382,t:111,b:330},{l:418,r:717,t:111,b:330}];
-const BOUNDS={l:62,r:738,t:83,b:356};
+const FIELD=[{l:55,r:400,t:100,b:348},{l:400,r:745,t:100,b:348}];
+const BOUNDS={l:36,r:764,t:77,b:372};
 const TEAM=[
  {name:'치즈 플레어',en:'CHEESE FLARE',breed:'치즈 태비',element:'불꽃',description:'강력하고 빠른 불꽃 슛',color:'#e88b4c',light:'#ffe5a3',shade:'#974d45',fur:'#eeb069',furLight:'#ffe1ad',furDark:'#b96e42',mark:'#b96e42',effect:'#ff9e58',bonus:'불꽃 가속'},
  {name:'블루 프로스트',en:'BLUE FROST',breed:'러시안 블루',element:'얼음',description:'피격 주변 상대를 둔화',color:'#73a9de',light:'#d0f1f5',shade:'#3e6886',fur:'#a3b4c7',furLight:'#dce2dc',furDark:'#6d8599',mark:'#7c92a4',effect:'#a8e7ff',bonus:'서리 둔화'},
@@ -16,9 +16,8 @@ const ROLES=[
  {name:'루루',role:'수비수',skill:'수호 방패',desc:'6초간 피격 1회 방어',kind:'shield'},
  {name:'보리',role:'변칙수',skill:'커브 볼',desc:'상대를 향해 휘어지는 공',kind:'curve'},
  {name:'쿠키',role:'상단 외야',skill:'별똥별',desc:'넓은 타격 범위의 빛나는 슛',kind:'star'},
- {name:'토토',role:'우측 외야',skill:'관통 캐논',desc:'한 번 더 상대를 관통',kind:'pierce'},
- {name:'미미',role:'하단 외야',skill:'릴레이',desc:'팀원 스킬 게이지 충전',kind:'relay'},
- {name:'호두',role:'좌측 외야',skill:'리바운드',desc:'공이 경기장 벽에서 반사',kind:'bounce'}
+ {name:'토토',role:'측면 외야',skill:'리바운드 캐논',desc:'한 번 관통하고 벽에서 반사',kind:'pierce'},
+ {name:'미미',role:'하단 외야',skill:'릴레이',desc:'팀원 스킬 게이지 충전',kind:'relay'}
 ];
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),len=(x,y)=>Math.hypot(x,y),dist=(a,b)=>len(a.x-b.x,a.y-b.y);
 function norm(x,y){const l=len(x,y);return l>1e-5?[x/l,y/l]:[0,0]}
@@ -28,18 +27,18 @@ function randomChoice(a,r){return a[Math.min(a.length-1,Math.floor(r()*a.length)
 function roleBounds(side,role){
  const f=FIELD[side],op=FIELD[1-side];
  if(role<5)return {l:f.l+7,r:f.r-5,t:f.t+12,b:f.b-7,axis:'both'};
- if(role===5)return {l:op.l+14,r:op.r-14,t:94,b:94,axis:'x'};
- if(role===6)return {l:op.r+13,r:op.r+13,t:op.t+18,b:op.b-18,axis:'y'};
- if(role===7)return {l:op.l+14,r:op.r-14,t:345,b:345,axis:'x'};
- return {l:op.l-13,r:op.l-13,t:op.t+18,b:op.b-18,axis:'y'};
+ if(role===5)return {l:op.l+16,r:op.r-16,t:83,b:83,axis:'x'};
+ if(role===6){const x=side===0?op.r+15:op.l-15;return {l:x,r:x,t:op.t+18,b:op.b-18,axis:'y'}}
+ if(role===7)return {l:op.l+16,r:op.r-16,t:365,b:365,axis:'x'};
+ throw new Error('Invalid exterior role');
 }
 function project(p,x,y){const b=p.bounds;return {x:clamp(x,b.l,b.r),y:clamp(y,b.t,b.b)}}
-function makeBall(x=400,y=153){return {x,y,prevX:x,prevY:y,vx:0,vy:0,state:'loose',holder:null,owner:null,shooter:null,target:null,ttl:0,lock:0,looseTime:0,returning:false,kickoff:true,charge:0,skill:false,kind:null,element:null,trail:[],pierce:0,bounce:0,hitIds:[],radius:12,trailClock:0}}
+function makeBall(x=400,y=224){return {x,y,prevX:x,prevY:y,vx:0,vy:0,state:'loose',holder:null,owner:null,shooter:null,target:null,ttl:0,lock:0,looseTime:0,returning:false,kickoff:true,charge:0,skill:false,kind:null,element:null,trail:[],pierce:0,bounce:0,hitIds:[],radius:12,trailClock:0}}
 class DodgeGame {
  constructor(opts={}){
    this.random=opts.random||Math.random;this.infieldCount=opts.infieldCount||5;
    this.level=opts.level||'normal';this.team=0;this.rival=1;this.round=1;this.score=[0,0];
-   this.mode='menu';this.players=[];this.selected=1;this.keys=new Set();this.ball=makeBall();this.events=[];this.particles=[];this.floaters=[];
+   this.mode='menu';this.training=null;this.players=[];this.selected=1;this.keys=new Set();this.ball=makeBall();this.events=[];this.particles=[];this.floaters=[];
    this.clock=0;this.remaining=90;this.countdown=0;this.charge=0;this.charging=false;this.flash=0;this.shake=0;this.stats={hits:0,catches:0,passes:0,skills:0};this.roundReason='';
    this.initRound();this.mode='menu';
  }
@@ -52,15 +51,15 @@ class DodgeGame {
  emit(type,extra={}){this.events.push({type,...extra})}
  gain(p,n){if(p&&p.alive)p.gauge=clamp(p.gauge+n*(this.teamInfo(p).element==='번개'?1.2:1),0,100)}
  initRound(){
-   this.players=[];this.keys.clear();this.ball=makeBall(400,155);this.selected=this.infieldCount===1?0:1;
+   this.players=[];this.keys.clear();this.ball=makeBall(400,224);this.selected=this.infieldCount===1?0:1;this.training=null;
    this.countdown=2.6;this.remaining=90;this.charge=0;this.charging=false;this.particles=[];this.floaters=[];this.shake=0;this.flash=0;this.aimPointer=null;
-   const formations=[[206,220],[310,167],[310,275],[145,150],[145,291]];
+   const formations=[[206,224],[321,173],[321,276],[134,151],[134,297]];
    for(let s=0;s<2;s++){
-     const roleList=[...Array(this.infieldCount).keys(),5,6,7,8];
+     const roleList=[...Array(this.infieldCount).keys(),5,6,7];
      for(const i of roleList){
        let x,y;const b=roleBounds(s,i);
        if(i<5){[x,y]=formations[i];if(s)x=W-x}
-       else{x=(b.l+b.r)/2;y=(b.t+b.b)/2;if(i===6||i===8)y=(s===0?252:190)}
+       else{x=(b.l+b.r)/2;y=(b.t+b.b)/2;if(i===6)y=224}
        const p={id:s*100+i,side:s,role:i,outer:i>=5,bounds:b,x,y,px:x,py:y,homeX:x,homeY:y,vx:0,vy:0,dir:s?Math.PI:0,alive:true,gauge:36+i%3*5,hold:0,catchWindow:0,cooldown:0,dash:0,dashX:0,dashY:0,boost:0,shield:0,slow:0,wind:0,walk:0,aiCatch:0,stagger:0};
        this.players.push(p)
      }
@@ -69,13 +68,13 @@ class DodgeGame {
  start(team=this.team,rival=null,level=this.level){this.team=clamp(team,0,3);this.rival=rival!==null&&rival!==this.team?clamp(rival,0,3):randomChoice([0,1,2,3].filter(t=>t!==this.team),this.random);this.level=level;this.score=[0,0];this.round=1;this.stats={hits:0,catches:0,passes:0,skills:0};this.initRound();this.mode='playing';this.emit('start')}
  nextRound(){if(this.mode!=='roundend')return;this.round++;this.initRound();this.mode='playing';this.emit('start')}
  pause(){if(this.mode==='playing'){this.clearInput();this.mode='paused';this.emit('pause')}else if(this.mode==='paused'){this.mode='playing';this.clearInput();this.emit('resume')}}
- lobby(){this.clearInput();this.mode='menu';this.emit('menu')}
+ lobby(){this.clearInput();this.training=null;this.mode='menu';this.emit('menu')}
  clearInput(){this.keys.clear();this.charging=false;this.charge=0;this.aimPointer=null}
- choose(id){const p=this.byId(id);if(!p?.alive||p.side!==0)return;this.selected=id;this.charging=false;this.charge=0;this.aimPointer=null;this.emit('switch')}
+ choose(id){const p=this.byId(id),holder=this.byId(this.ball.holder);if(!p?.alive||p.side!==0||holder?.side===0&&holder.alive&&holder.id!==id)return false;if(this.selected===id)return true;this.selected=id;this.charging=false;this.charge=0;this.aimPointer=null;this.emit('switch');return true}
  switchPlayer(){
-   if(this.mode!=='playing')return;
+   if(this.mode!=='playing'||this.training)return;
    const held=this.byId(this.ball.holder);
-   if(held?.side===0&&held.alive&&held.id!==this.selected){this.choose(held.id);return}
+   if(held?.side===0&&held.alive){if(held.id!==this.selected)this.choose(held.id);return}
    const a=this.players.filter(p=>p.side===0&&p.alive),i=a.findIndex(p=>p.id===this.selected);if(a.length>1)this.choose(a[(i+1)%a.length].id)
  }
  inputVector(){return [(this.keys.has('ArrowRight')||this.keys.has('KeyD')?1:0)-(this.keys.has('ArrowLeft')||this.keys.has('KeyA')?1:0),(this.keys.has('ArrowDown')||this.keys.has('KeyS')?1:0)-(this.keys.has('ArrowUp')||this.keys.has('KeyW')?1:0)]}
@@ -102,7 +101,7 @@ class DodgeGame {
    if(!p?.alive)return;
    this.ball.state='held';this.ball.holder=p.id;this.ball.owner=p.side;this.ball.x=p.x;this.ball.y=p.y;this.ball.vx=this.ball.vy=0;this.ball.trail=[];this.ball.kickoff=false;this.ball.skill=false;this.ball.kind=null;this.ball.looseTime=0;this.ball.returning=false;p.hold=0;
    this.gain(p,kind==='catch'?32:kind==='pass'?15:10);
-   if(p.side===0&&(kind==='pass'||kind==='catch'))this.choose(p.id);
+   if(p.side===0){this.choose(p.id);if(this.keys.has('Space')){this.charging=true;this.charge=0}}
    if(kind==='catch'){p.catchWindow=0;if(p.side===0)this.stats.catches++;this.burst(p.x,p.y-14,'#e3f8c0',18);this.float(p.x,p.y-35,'NICE CATCH!','#ecffc5');this.emit('catch')}
    else if(kind==='pass'){if(p.side===0)this.stats.passes++;this.float(p.x,p.y-32,'PASS!','#daffc7');this.burst(p.x,p.y-8,'#cfedc8',7);this.emit('passReceive')}
    else this.emit('pickup');
@@ -132,8 +131,7 @@ class DodgeGame {
      if(kind==='shield')p.shield=6;
      if(kind==='curve')b.radius=14;
      if(kind==='star'){b.radius=21;speed*=1.08}
-     if(kind==='pierce'){b.pierce=1;speed*=1.22}
-     if(kind==='bounce')b.bounce=1;
+     if(kind==='pierce'){b.pierce=1;b.bounce=1;speed*=1.18}
      if(kind==='rally'||kind==='relay')for(const q of this.allies(p))this.gain(q,kind==='rally'?19:26);
      if(team.element==='불꽃')speed*=1.12;
      if(team.element==='바람')for(const q of this.allies(p))this.gain(q,9);
@@ -213,30 +211,32 @@ class DodgeGame {
    if(len(dx,dy)<3){dx=0;dy=0}
    this.steer(p,dx,dy,speed*(p.boost>0?1.45:1)*(p.slow>0?.58:1),dt)
  }
- update(dt){
+ update(dt){this.updateMatch(dt);if(this.training&&this.mode==='playing')this.updateTraining(dt)}
+ updateMatch(dt){
    this.clock+=dt;
    for(const part of this.particles){part.life-=dt;part.x+=part.vx*dt;part.y+=part.vy*dt;part.vy+=65*dt}this.particles=this.particles.filter(p=>p.life>0);
    for(const f of this.floaters){f.life-=dt;f.y-=18*dt}this.floaters=this.floaters.filter(f=>f.life>0);
    this.shake=Math.max(0,this.shake-dt);this.flash=Math.max(0,this.flash-dt);
    if(this.mode!=='playing')return;
    if(this.countdown>0){this.countdown=Math.max(0,this.countdown-dt);return}
-   this.remaining-=dt;
-   if(this.remaining<=0){let a=this.live(0).length,b=this.live(1).length;if(a===b){this.remaining=20;this.float(400,130,'OVERTIME!','#fff0ad');this.emit('overtime')}else{this.finish(a>b?0:1,'제한 시간 종료 · 생존 인원 우세');return}}
+   if(!this.training)this.remaining-=dt;
+   if(!this.training&&this.remaining<=0){let a=this.live(0).length,b=this.live(1).length;if(a===b){this.remaining=20;this.float(400,130,'OVERTIME!','#fff0ad');this.emit('overtime')}else{this.finish(a>b?0:1,'제한 시간 종료 · 생존 인원 우세');return}}
    const selected=this.active;if(!selected){let q=this.live(0)[0];if(q)this.choose(q.id);else return}
-   const chasers=this.seekBall();
+   const ownHolder=this.byId(this.ball.holder);if(ownHolder?.side===0&&ownHolder.id!==this.selected)this.choose(ownHolder.id);
+   const chasers=this.training?[null,null]:this.seekBall();
    for(const p of this.players){
      p.px=p.x;p.py=p.y;if(!p.alive)continue;
      for(const k of ['catchWindow','dash','cooldown','boost','shield','slow','wind','stagger'])p[k]=Math.max(0,p[k]-dt);
      this.gain(p,(2.4+(len(p.vx,p.vy)>5?.4:0))*dt);
      if(p.dash>0){this.steer(p,p.dashX,p.dashY,195,dt);continue}
      if(p.stagger>0){this.steer(p,0,0,0,dt);continue}
-     if(p.id!==this.selected){this.ai(p,dt,chasers[p.side]);continue}
+     if(p.id!==this.selected){if(this.training)this.steer(p,0,0,0,dt);else this.ai(p,dt,chasers[p.side]);continue}
      let [dx,dy]=this.inputVector();let holding=this.ball.holder===p.id;
      if(dx||dy){p.dir=Math.atan2(dy,dx);this.aimPointer=null}
      else if(holding&&this.aimPointer)p.dir=Math.atan2(this.aimPointer.y-p.y,this.aimPointer.x-p.x);
      let speed=(holding?91:116)*(p.boost>0?1.42:1)*(p.slow>0?.58:1);
      this.steer(p,dx,dy,speed,dt);
-     if(holding){p.hold+=dt;if(this.charging)this.charge=Math.min(1,this.charge+dt*1.5);if(p.hold>8){this.attack(p,.25);this.charging=false;this.charge=0}}
+     if(holding){p.hold+=dt;if(this.charging)this.charge=Math.min(1,this.charge+dt*1.5);if(!this.training&&p.hold>8){this.attack(p,.25);this.charging=false;this.charge=0}}
    }
    // Gentle separation only for players sharing a court or lane. Preserve all legal positions.
    for(let i=0;i<this.players.length;i++)for(let j=i+1;j<this.players.length;j++){
@@ -250,15 +250,15 @@ class DodgeGame {
    if(b.state==='loose'){
      b.lock=Math.max(0,b.lock-dt);b.looseTime+=dt;
      if(b.lock<=0){
-       const candidates=this.players.filter(p=>p.alive&&(!b.kickoff||!p.outer)&&dist(p,b)<26).sort((a,b2)=>dist(a,b)-dist(b2,b));
+       const candidates=this.players.filter(p=>p.alive&&(!b.kickoff||!p.outer)&&(!this.training||this.training.step===1&&p.id===this.selected)&&dist(p,b)<26).sort((a,b2)=>dist(a,b)-dist(b2,b));
        if(candidates.length){this.pick(candidates[0]);return}
      }
      // Rescue unreachable balls in the gaps between court and exterior lanes.
-     if(b.looseTime>1.45){
+     if(!this.training&&b.looseTime>1.45){
        let closest=this.players.filter(p=>p.alive&&(!b.kickoff||!p.outer)).map(p=>({p,goal:project(p,b.x,b.y)})).sort((a,c)=>dist(a.goal,b)-dist(c.goal,b))[0];
        if(closest&&dist(closest.goal,b)>24){let [dx,dy]=norm(closest.goal.x-b.x,closest.goal.y-b.y);b.x+=dx*75*dt;b.y+=dy*75*dt;b.kickoff=false}
      }
-     if(b.looseTime>5){
+     if(!this.training&&b.looseTime>5){
        // A stalled rally should never require the inactive last infield cat to chase a ball.
        // Roll toward the closest eligible cat so play continues without teleporting.
        const q=this.players.filter(p=>p.alive&&(!b.kickoff||!p.outer)).sort((a,c)=>dist(a,b)-dist(c,b))[0];
@@ -284,6 +284,7 @@ class DodgeGame {
      if(p.catchWindow>0){this.pick(p,'catch');return}
      if(p.dash>0)continue;
      if(b.state!=='shot')continue;
+     if(this.training){this.burst(p.x,p.y-10,'#fff0b0',12);this.drop(p.x,p.y);return}
      if(p.shield>0){p.shield=0;this.burst(p.x,p.y-12,'#e6ffa9',16);this.float(p.x,p.y-34,'BLOCK!','#e6f6a2');this.emit('block');this.drop(p.x,p.y+12);return}
      const shooter=this.byId(b.shooter);if(shooter)this.gain(shooter,24);
      if(b.skill&&b.element==='얼음'){for(const q of this.players)if(q.side===p.side&&q.alive&&dist(q,p)<72)q.slow=2.7;this.burst(p.x,p.y-18,'#b6e8ff',20)}
@@ -297,7 +298,49 @@ class DodgeGame {
    if((outX||outY)&&b.state==='shot'&&b.bounce>0){b.bounce--;if(outX)b.vx*=-1;if(outY)b.vy*=-1;b.x=clamp(b.x,BOUNDS.l,BOUNDS.r);b.y=clamp(b.y,BOUNDS.t,BOUNDS.b);b.ttl+=.55;this.burst(b.x,b.y-8,'#fff1b1',12)}
    else if(outX||outY||b.ttl<=0)this.drop(b.x,b.y,.12)
  }
- snapshot(){return {mode:this.mode,team:this.team,rival:this.rival,level:this.level,round:this.round,score:[...this.score],selected:this.selected,infieldCount:this.infieldCount,remaining:this.remaining,countdown:this.countdown,charging:this.charging,charge:this.charge,stats:{...this.stats},ball:{...this.ball,trail:undefined},players:this.players.map(p=>({id:p.id,side:p.side,role:p.role,outer:p.outer,alive:p.alive,x:p.x,y:p.y,vx:p.vx,vy:p.vy,dir:p.dir,gauge:p.gauge,cooldown:p.cooldown,shield:p.shield,boost:p.boost,slow:p.slow,skill:ROLES[p.role].skill,bounds:{...p.bounds}}))}}
+
+ beginTraining(team=this.team,rival=null,level=this.level){
+   this.start(team,rival,level);this.countdown=0;this.training={step:0,time:0,startX:0,startY:0,attempt:0};
+   const p=this.active;p.x=215;p.y=224;p.px=p.x;p.py=p.y;p.vx=p.vy=0;p.dir=0;
+   this.training.startX=p.x;this.training.startY=p.y;this.drop(400,224,999);this.emit('training')
+ }
+ trainingStep(step){
+   const t=this.training;if(!t)return;t.step=step;t.time=0;t.attempt=0;this.clearInput();
+   const p=this.active;
+   if(step===1){
+     const x=clamp(p.x+60,p.bounds.l+8,p.bounds.r-8),y=Math.abs(x-p.x)>35?p.y:clamp(p.y+65,p.bounds.t+8,p.bounds.b-8);
+     this.drop(x,y,0)
+   }else if(step===2){
+     const q=this.allies(p).find(q=>!q.outer);
+     if(q){const y=clamp(p.y+75,p.bounds.t+5,p.bounds.b-5);q.x=p.x;q.y=Math.abs(y-p.y)>40?y:clamp(p.y-75,p.bounds.t+5,p.bounds.b-5);q.px=q.x;q.py=q.y;p.dir=Math.atan2(q.y-p.y,q.x-p.x)}
+   }else if(step===3){p.gauge=100;const q=this.opponents(p).sort((a,b)=>dist(p,a)-dist(p,b))[0];p.dir=q?Math.atan2(q.y-p.y,q.x-p.x):0}
+   else if(step===4){t.wait=.85}
+   else if(step===5){this.mode='trainingend';this.emit('trainingComplete')}
+ }
+ trainingCatch(){
+   const t=this.training,p=this.byId(this.infieldCount===1?0:1);
+   this.drop(p.x,p.y);this.choose(p.id);p.x=260;p.y=224;p.px=p.x;p.py=p.y;p.vx=p.vy=0;p.cooldown=0;p.dash=0;p.catchWindow=0;p.dir=0;
+   for(const q of this.live(0))if(q!==p&&Math.abs(q.y-p.y)<37){q.y=clamp(q.y-70,q.bounds.t,q.bounds.b);q.py=q.y}
+   const b=this.ball;b.state='shot';b.owner=1;b.holder=null;b.x=470;b.y=p.y;b.prevX=b.x;b.prevY=b.y;b.vx=-135;b.vy=0;b.ttl=2.1;b.radius=12;b.hitIds=[];b.skill=false;b.trail=[];
+   t.attempt++;t.time=0;t.wait=0;this.float(470,p.y-25,'READY','#fff0b0')
+ }
+ updateTraining(dt){
+   const t=this.training,p=this.active;if(!p)return;t.time+=dt;
+   if(t.step===0&&Math.hypot(p.x-t.startX,p.y-t.startY)>30)this.trainingStep(1);
+   else if(t.step===1&&this.ball.holder===p.id)this.trainingStep(2);
+   else if(t.step===2){
+     if(this.stats.passes>0)this.trainingStep(3);
+     else if(this.ball.state==='loose'&&t.time>.45||this.ball.state==='shot'&&t.time>2.5)this.pick(p)
+   }else if(t.step===3){
+     if(this.ball.state==='shot'&&this.ball.owner===0)this.trainingStep(4);
+     else if(this.ball.state==='loose'&&t.time>.4)this.pick(p)
+   }else if(t.step===4){
+     if(this.stats.catches>0){this.trainingStep(5);return}
+     if(t.wait>0){t.wait-=dt;if(t.wait<=0)this.trainingCatch()}
+     else if(this.ball.state==='loose'||this.ball.state==='held'&&this.ball.owner===1||t.time>3.2){this.trainingCatch()}
+   }
+ }
+ snapshot(){return {mode:this.mode,training:this.training?{...this.training}:null,team:this.team,rival:this.rival,level:this.level,round:this.round,score:[...this.score],selected:this.selected,infieldCount:this.infieldCount,remaining:this.remaining,countdown:this.countdown,charging:this.charging,charge:this.charge,stats:{...this.stats},ball:{...this.ball,trail:undefined},players:this.players.map(p=>({id:p.id,side:p.side,role:p.role,outer:p.outer,alive:p.alive,x:p.x,y:p.y,vx:p.vx,vy:p.vy,dir:p.dir,gauge:p.gauge,cooldown:p.cooldown,shield:p.shield,boost:p.boost,slow:p.slow,skill:ROLES[p.role].skill,bounds:{...p.bounds}}))}}
 }
 /* Pixel renderer — hand-authored sprites, court tiles and animated effects. */
 function px(c,x,y,w,h,col){c.fillStyle=col;c.fillRect(Math.round(x),Math.round(y),Math.max(0,Math.round(w)),Math.max(0,Math.round(h)))}
@@ -370,32 +413,29 @@ function makeScenery(c,teamA,teamB){
  px(c,26,68,748,4,'#394e48');px(c,26,72,748,3,'#c6d9a0');
  // Path and planted grass texture.
  for(let i=0;i<3800;i++){let x=rand()*W,y=76+rand()*374;px(c,x,y,1+Math.floor(rand()*4),1,['#7ba366','#648858','#83a966','#5c8957'][i%4])}
- // Outer lanes are buff-colored strips, clearly outside the chalk rectangles.
- px(c,54,79,692,289,'#5a7651');px(c,57,81,686,283,'#b6a16c');px(c,61,84,678,276,'#d3bd85');px(c,62,86,676,272,'#c5b379');
- for(let i=0;i<1350;i++){let x=62+rand()*676,y=85+rand()*273;px(c,x,y,1+rand()*3,1,['#d0bd86','#b8a970','#dfc990'][i%3])}
+ // A single connected grass court: one outline and one shared center line, with no center aisle.
+ const f0=FIELD[0],f1=FIELD[1];
+ px(c,29,75,742,300,'#597953');px(c,32,77,736,296,'#b6a16c');px(c,36,80,728,290,'#c8b67e');
+ for(let i=0;i<1350;i++){let x=36+rand()*728,y=80+rand()*290;px(c,x,y,1+rand()*3,1,['#d0bd86','#b8a970','#dfc990'][i%3])}
+ px(c,f0.l-2,f0.t-2,f1.r-f0.l+4,f0.b-f0.t+4,'#f0e9b2');
+ px(c,f0.l+1,f0.t+1,f1.r-f0.l-1,f0.b-f0.t-1,'#8eaf68');
+ for(let x=f0.l+1;x<f1.r;x+=32)px(c,x,f0.t+1,Math.min(16,f1.r-x),f0.b-f0.t-1,'#84a564');
+ for(let i=0;i<3000;i++){let x=f0.l+3+rand()*(f1.r-f0.l-6),y=f0.t+3+rand()*(f0.b-f0.t-6);px(c,x,y,1+rand()*3,1,['#8eae6d','#779b5f','#9cbb75','#87a85f'][i%4])}
  for(let s=0;s<2;s++){
    const f=FIELD[s],t=s?teamB:teamA;
-   px(c,f.l-4,f.t-5,f.r-f.l+8,f.b-f.t+10,'#607b50');
-   px(c,f.l-1,f.t-1,f.r-f.l+2,f.b-f.t+2,'#f0e9b2');
-   px(c,f.l+2,f.t+2,f.r-f.l-3,f.b-f.t-3,'#8eaf68');
-   for(let x=f.l+2;x<f.r-1;x+=32)px(c,x,f.t+2,16,f.b-f.t-3,'#84a564');
-   for(let i=0;i<1500;i++){let x=f.l+3+rand()*(f.r-f.l-6),y=f.t+3+rand()*(f.b-f.t-6);px(c,x,y,1+rand()*3,1,['#8eae6d','#779b5f','#9cbb75','#87a85f'][i%4])}
    for(let y=f.t+13;y<f.b-8;y+=12)px(c,s?f.l+58:f.r-60,y,2,5,'#d6dba1');
-   // Subtle paw emblem, not a game-IP icon.
    let cx=(f.l+f.r)/2,cy=(f.t+f.b)/2;
    ellipse(c,cx,cy+6,22,16,'#c3d38b55');ellipse(c,cx-18,cy-14,7,9,'#c3d38b55');ellipse(c,cx-6,cy-20,7,9,'#c3d38b55');ellipse(c,cx+7,cy-20,7,9,'#c3d38b55');ellipse(c,cx+19,cy-13,7,9,'#c3d38b55');
-   const op=FIELD[1-s],outer=[
-     {x:(op.l+op.r)/2,y:94,rx:135,ry:10},{x:op.r+13,y:220,rx:9,ry:100},{x:(op.l+op.r)/2,y:345,rx:135,ry:10},{x:op.l-13,y:220,rx:9,ry:100}
-   ];
-   for(let i=0;i<4;i++){const a=outer[i];c.strokeStyle=t.shade+'a0';c.lineWidth=1;c.setLineDash([3,4]);c.strokeRect(a.x-a.rx,a.y-a.ry,a.rx*2,a.ry*2);c.setLineDash([]);px(c,a.x-4,a.y-2,8,4,t.color)}
+   const op=FIELD[1-s],outer=[{x:(op.l+op.r)/2,y:83,rx:(op.r-op.l)/2-17,ry:9},{x:s===0?op.r+15:op.l-15,y:224,rx:9,ry:104},{x:(op.l+op.r)/2,y:365,rx:(op.r-op.l)/2-17,ry:8}];
+   for(const a of outer){c.strokeStyle=t.shade+'a0';c.lineWidth=1;c.setLineDash([3,4]);c.strokeRect(a.x-a.rx,a.y-a.ry,a.rx*2,a.ry*2);c.setLineDash([]);px(c,a.x-4,a.y-2,8,4,t.color)}
  }
- // Central start circle and pennants.
- ellipse(c,400,155,12,9,'#e4d4a2','#fff0c3',1);px(c,397,153,6,4,'#ad976a');
+ px(c,399,f0.t,2,f0.b-f0.t,'#f3edbe');
+ ellipse(c,400,224,13,10,null,'#f3edbe',1.5);
  for(let x of [46,736]){px(c,x,57,3,23,'#e0d0a5');px(c,x+1,58,2,23,'#fff0c2');let team=x<100?teamA:teamB;poly(c,[[x+3,57],[x+20,62],[x+3,68]],team.color);px(c,x+3,58,9,1,team.light)}
  // Bottom club benches and gardens.
  px(c,34,373,732,4,'#4c6d51');px(c,37,377,726,19,'#c6ac77');px(c,37,377,726,3,'#eed39c');for(let x=38;x<757;x+=31){px(c,x,381,28,11,'#a48e64');px(c,x,381,27,1,'#d1b781')}
  for(let s=0;s<2;s++){let t=s?teamB:teamA,x=s?444:88;px(c,x,381,268,13,'#425e58');px(c,x+2,383,264,9,t.shade);label(c,t.en,x+134,390,t.light,9,'#394c4b')}
- for(let x of [10,754])for(let j=0;j<7;j++){let y=94+j*48;px(c,x,y,35,35,'#547a52');px(c,x+3,y+1,29,30,'#759c64');for(let i=0;i<9;i++){let a=x+5+rand()*24,b=y+4+rand()*25;px(c,a,b,4,3,['#ebc17e','#ffe4a8','#c3d99c','#d59687'][i%4]);px(c,a+1,b+1,2,1,'#75965b')}}
+ for(let x of [-13,778])for(let j=0;j<7;j++){let y=94+j*48;px(c,x,y,35,35,'#547a52');px(c,x+3,y+1,29,30,'#759c64');for(let i=0;i<9;i++){let a=x+5+rand()*24,b=y+4+rand()*25;px(c,a,b,4,3,['#ebc17e','#ffe4a8','#c3d99c','#d59687'][i%4]);px(c,a+1,b+1,2,1,'#75965b')}}
  px(c,0,407,W,43,'#567d58');for(let x=-5;x<W;x+=24){let y=420+rand()*8;px(c,x,y,26,25,'#41694d');px(c,x+3,y-6,20,26,'#6c995e');px(c,x+8,y-8,12,22,'#86ac64');px(c,x+11,y-3,5,5,'#aac586')}
 }
 function drawPortrait(canvas,team,role=0){
@@ -477,6 +517,18 @@ if(typeof document!=='undefined'){
  const $=id=>document.getElementById(id),g=new DodgeGame({infieldCount:5}),renderer=new Renderer($('game'),g);
  let chosenTeam=0,difficulty='normal',chosenFormat=5,sound=false,audio=null,last=performance.now(),acc=0,uiTime=0,previousSelection='',previousTeam='',previousMode='',lastHint='';
  const STEP=1/120;
+ const TUTORIAL_KEY='greenCourtTutorial:v2.1';
+ let tutorialSeen=false;
+ try{tutorialSeen=window.localStorage?.getItem(TUTORIAL_KEY)==='done'}catch(e){}
+ const lessons=[
+   ['이동 연습','방향키 또는 화면 방향 버튼으로 고양이를 움직여 보세요.'],
+   ['공 획득','공 가까이 이동하면 자동으로 잡습니다.'],
+   ['패스 연습','방향을 맞추고 X 또는 패스 버튼을 누르세요. 아군이 받으면 자동으로 교대됩니다.'],
+   ['공격과 스킬','Space 또는 공격 버튼을 길게 누른 후 떼세요. 게이지가 가득 차면 특수 슛이 발동합니다.'],
+   ['캐치 연습','공이 가까워질 때 Z 또는 캐치 버튼을 눌러 잡으세요. 실패해도 다시 연습합니다.']
+ ];
+ function markTutorialSeen(){tutorialSeen=true;try{window.localStorage?.setItem(TUTORIAL_KEY,'done')}catch(e){}}
+
  function beep(kind){
    if(!sound)return;
    try{audio??=new (window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume().catch(()=>{});
@@ -494,8 +546,11 @@ if(typeof document!=='undefined'){
    $('lobby').hidden=true;$('match').hidden=false;$('overlay').hidden=true;$('home').hidden=false;$('pause').disabled=false;$('pause').textContent='Ⅱ 정지';
    previousTeam='';previousSelection='';previousMode='';lastHint='';acc=0;last=performance.now();updateUI(true);$('game').focus({preventScroll:true})
  }
- function start(){g.infieldCount=chosenFormat;g.start(chosenTeam,null,difficulty);showMatch()}
- function showLobby(){g.lobby();$('lobby').hidden=false;$('match').hidden=true;$('home').hidden=true;$('pause').disabled=true;$('pause').textContent='Ⅱ 정지';$('overlay').hidden=true;lastHint='';}
+ function beginMatch(){g.infieldCount=chosenFormat;g.start(chosenTeam,null,difficulty);showMatch()}
+ function beginTutorial(){g.infieldCount=chosenFormat;g.beginTraining(chosenTeam,null,difficulty);showMatch()}
+ function start(){if(tutorialSeen)beginMatch();else beginTutorial()}
+ function completeTraining(){markTutorialSeen();beginMatch()}
+ function showLobby(){g.lobby();$('trainingPanel').hidden=true;$('lobby').hidden=false;$('match').hidden=true;$('home').hidden=true;$('pause').disabled=true;$('pause').textContent='Ⅱ 정지';$('overlay').hidden=true;lastHint='';}
  function dialog(kicker,title,description,primary,fn,secondary){
    $('dialog').innerHTML='<div class="kicker">'+kicker+'</div><h2>'+title+'</h2><p>'+description+'</p><div class="actionsRow"><button class="primary" id="dialogPrimary">'+primary+'</button>'+(secondary?'<button class="secondary" id="dialogSecondary">'+secondary+'</button>':'')+'</div>';
    $('overlay').hidden=false;$('dialogPrimary').onclick=fn;if(secondary)$('dialogSecondary').onclick=showLobby
@@ -504,6 +559,7 @@ if(typeof document!=='undefined'){
    if(previousMode===g.mode)return;previousMode=g.mode;
    if(g.mode==='paused'){$('pause').textContent='▶ 계속';dialog('TIME OUT','잠깐 쉬어가기','선수와 스킬 상태는 그대로 유지됩니다.','계속하기',()=>g.pause(),'팀 선택')}
    else if(g.mode==='playing'){$('pause').textContent='Ⅱ 정지';$('overlay').hidden=true}
+   else if(g.mode==='trainingend'){markTutorialSeen();$('pause').disabled=true;$('trainingPanel').hidden=true;dialog('TRAINING COMPLETE','튜토리얼 완료!','이제 경기에 도전하세요.','경기 시작',completeTraining,'팀 선택')}
    else if(g.mode==='roundend'||g.mode==='matchend'){
      let match=g.mode==='matchend',winner=g.score[0]===2?TEAM[g.team]:TEAM[g.rival];
      $('pause').disabled=true;
@@ -513,26 +569,30 @@ if(typeof document!=='undefined'){
  }
  function updateUI(force=false){
    if(g.mode==='menu')return;modeChanged();
+   const practice=g.training&&g.mode!=='trainingend';$('trainingPanel').hidden=!practice;
+   if(practice){const step=Math.min(4,g.training.step);$('trainingProgress').textContent='연습 '+(step+1)+' / 5';$('trainingTitle').textContent=lessons[step][0];$('trainingText').textContent=lessons[step][1]}
+
    const key=g.team+':'+g.rival;if(key!==previousTeam){
      previousTeam=key;$('yourName').textContent=TEAM[g.team].name;$('rivalName').textContent=TEAM[g.rival].name;drawPortrait($('yourIcon'),TEAM[g.team]);drawPortrait($('rivalIcon'),TEAM[g.rival])
    }
    function lives(side,id,team){let n=g.live(side).length;$(id).innerHTML=Array.from({length:g.infieldCount},(_,i)=>'<span class="life '+(i<n?'':'out')+'" style="--life:'+team.light+'" aria-hidden="true"></span>').join('');$(id).setAttribute('aria-label','내야 '+n+'명 생존')}
    lives(0,'yourLives',TEAM[g.team]);lives(1,'rivalLives',TEAM[g.rival]);
-   $('roundLabel').textContent='ROUND '+g.round+' · '+Math.max(0,Math.ceil(g.remaining))+'s';$('score').textContent=g.score.join(' : ');$('roundDots').textContent='3판 2선승';
+   $('roundLabel').textContent=practice?'튜토리얼':'ROUND '+g.round+' · '+Math.max(0,Math.ceil(g.remaining))+'s';$('score').textContent=g.score.join(' : ');$('roundDots').textContent='3판 2선승';
    const p=g.active;if(p){
      let sel=String(p.id)+':'+g.team;if(previousSelection!==sel){previousSelection=sel;drawPortrait($('selectedIcon'),TEAM[g.team],p.role);$('playerName').textContent=ROLES[p.role].name;$('roleBadge').textContent=ROLES[p.role].role;$('skillName').textContent=ROLES[p.role].skill+' · '+ROLES[p.role].desc}
      $('skillFill').style.width=p.gauge+'%';$('skillPct').textContent=Math.floor(p.gauge)+'%';$('skillGauge').setAttribute('aria-valuenow',String(Math.floor(p.gauge)));$('skillGauge').classList.toggle('ready',p.gauge>=99.999);
      let hint;
-     if(g.countdown>0)hint='<strong>READY</strong> · 중앙의 공을 먼저 획득하세요!';
-     else if(g.ball.holder===p.id)hint=p.gauge>=99.999?'<strong>★ 스킬 준비 완료!</strong> · 이동하면서 공격을 누르고 떼면 발동':'<strong>공 보유</strong> · 이동하며 조준 / 공격 길게 누르기 / X 패스';
-     else if(g.ball.state==='held'&&g.ball.owner===0)hint='<strong>우리 팀 공</strong> · C 또는 선수 탭으로 교대 · 패스 연계';
-     else if(g.ball.state==='loose')hint=(g.ball.returning?'<strong>공 복귀</strong> · 가까운 선수에게 공이 굴러옵니다':'<strong>루즈볼</strong> · 공에 접근하면 자동 획득')+(p.outer?' · 외야는 지정된 변만 이동':'');
-     else hint='<strong>수비</strong> · Z로 회피·캐치 · '+(p.outer?'외야는 공을 받아 반격할 수 있어요':'외야에게 패스해 상대를 포위하세요');
+     if(practice)hint='<strong>연습 중</strong>';
+     else if(g.countdown>0)hint='<strong>READY</strong>';
+     else if(g.ball.holder===p.id)hint=p.gauge>=99.999?'<strong>★ 스킬 준비 완료!</strong>':'<strong>공 보유</strong>';
+     else if(g.ball.state==='held'&&g.ball.owner===0)hint='<strong>우리 팀 공</strong>';
+     else if(g.ball.state==='loose')hint=g.ball.returning?'<strong>공 복귀</strong>':'<strong>루즈볼</strong>';
+     else hint='<strong>수비 중</strong>';
      if(hint!==lastHint){lastHint=hint;$('hint').innerHTML=hint}
    }
    $('hitCount').textContent=g.stats.hits;$('catchCount').textContent=g.stats.catches;$('passCount').textContent=g.stats.passes;
  }
- $('start').onclick=start;$('pause').onclick=()=>g.pause();$('home').onclick=showLobby;
+ $('start').onclick=start;$('tutorial').onclick=beginTutorial;$('trainingSkip').onclick=completeTraining;$('pause').onclick=()=>g.pause();$('home').onclick=showLobby;
  $('sound').onclick=()=>{sound=!sound;$('sound').textContent=sound?'♪ ON':'♪ OFF';$('sound').setAttribute('aria-label',sound?'소리 끄기':'소리 켜기');beep('switch')};
  document.querySelectorAll('[data-format]').forEach(btn=>{btn.onclick=()=>{chosenFormat=Number(btn.dataset.format);$('infieldBadge').textContent=chosenFormat+'인 내야';document.querySelectorAll('[data-format]').forEach(b=>{b.classList.toggle('active',b===btn);b.setAttribute('aria-pressed',String(b===btn))});beep('switch')}});
  document.querySelectorAll('[data-level]').forEach(btn=>{btn.onclick=()=>{difficulty=btn.dataset.level;document.querySelectorAll('[data-level]').forEach(b=>b.classList.toggle('active',b===btn));beep('switch')}});
@@ -550,7 +610,7 @@ if(typeof document!=='undefined'){
    if(g.mode!=='playing'||g.countdown>0)return;
    const r=e.currentTarget.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;
    let p=g.players.filter(p=>p.side===0&&p.alive&&len(p.x-x,p.y-16-y)<24).sort((a,b)=>len(a.x-x,a.y-16-y)-len(b.x-x,b.y-16-y))[0];
-   if(p&&p.id!==g.selected){g.choose(p.id)}else g.aim(x,y)
+   if(g.ball.holder===g.selected)g.aim(x,y);else if(!g.training&&p&&p.id!==g.selected)g.choose(p.id)
  });
  function frame(now){
    let dt=Math.min(.25,Math.max(0,(now-last)/1000));last=now;acc+=dt;let stepCount=0;
