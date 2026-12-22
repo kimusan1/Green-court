@@ -1,5 +1,5 @@
 'use strict';
-/* GREEN COURT v2.2 — original pixel cat dodgeball, no external assets. */
+/* GREEN COURT v2.3 — original pixel cat dodgeball, no external assets. */
 const W=800,H=450,PORTRAIT_PAD=10;
 const viewPoint=(x,y,portrait)=>portrait?{x:H-y,y:x+PORTRAIT_PAD}:{x,y};
 const worldPoint=(x,y,portrait)=>portrait?{x:y-PORTRAIT_PAD,y:H-x}:{x,y};
@@ -551,13 +551,13 @@ if(typeof document!=='undefined'){
  });
  function showMatch(){
    cancelGesture();   $('lobby').hidden=true;$('match').hidden=false;$('overlay').hidden=true;$('home').hidden=false;$('pause').disabled=false;$('pause').textContent='Ⅱ 정지';
-   previousTeam='';previousSelection='';previousMode='';lastHint='';acc=0;last=performance.now();updateUI(true);$('game').focus({preventScroll:true})
+   previousTeam='';previousSelection='';previousMode='';lastHint='';acc=0;last=performance.now();updateUI(true);setOrientation();if(!orientationBlocked)$('game').focus({preventScroll:true})
  }
  function beginMatch(){g.infieldCount=chosenFormat;g.start(chosenTeam,null,difficulty);showMatch()}
  function beginTutorial(){g.infieldCount=chosenFormat;g.beginTraining(chosenTeam,null,difficulty);showMatch()}
  function start(){if(tutorialSeen)beginMatch();else beginTutorial()}
  function completeTraining(){markTutorialSeen();beginMatch()}
- function showLobby(){cancelGesture();g.lobby();$('trainingPanel').hidden=true;$('lobby').hidden=false;$('match').hidden=true;$('home').hidden=true;$('pause').disabled=true;$('pause').textContent='Ⅱ 정지';$('overlay').hidden=true;lastHint='';}
+ function showLobby(){cancelGesture();g.lobby();$('trainingPanel').hidden=true;$('lobby').hidden=false;$('match').hidden=true;$('home').hidden=true;$('pause').disabled=true;$('pause').textContent='Ⅱ 정지';$('overlay').hidden=true;lastHint='';setOrientation()}
  function dialog(kicker,title,description,primary,fn,secondary){
    $('dialog').innerHTML='<div class="kicker">'+kicker+'</div><h2>'+title+'</h2><p>'+description+'</p><div class="actionsRow"><button class="primary" id="dialogPrimary">'+primary+'</button>'+(secondary?'<button class="secondary" id="dialogSecondary">'+secondary+'</button>':'')+'</div>';
    $('overlay').hidden=false;$('dialogPrimary').onclick=fn;if(secondary)$('dialogSecondary').onclick=showLobby
@@ -604,27 +604,42 @@ if(typeof document!=='undefined'){
  document.querySelectorAll('[data-format]').forEach(btn=>{btn.onclick=()=>{chosenFormat=Number(btn.dataset.format);$('infieldBadge').textContent=chosenFormat+'인 내야';document.querySelectorAll('[data-format]').forEach(b=>{b.classList.toggle('active',b===btn);b.setAttribute('aria-pressed',String(b===btn))});beep('switch')}});
  document.querySelectorAll('[data-level]').forEach(btn=>{btn.onclick=()=>{difficulty=btn.dataset.level;document.querySelectorAll('[data-level]').forEach(b=>b.classList.toggle('active',b===btn));beep('switch')}});
  const supported=new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD','Space','KeyX','KeyZ','KeyC','Escape','KeyP']);
- window.addEventListener('keydown',e=>{if(!supported.has(e.code)||g.mode==='menu')return;if(e.code==='Space'&&g.mode!=='playing'&&document.activeElement?.tagName==='BUTTON')return;e.preventDefault();g.press(e.code)},{passive:false});
- window.addEventListener('keyup',e=>{if(supported.has(e.code)&&g.mode!=='menu'){e.preventDefault();g.releaseKey(e.code)}},{passive:false});
+ window.addEventListener('keydown',e=>{if(!supported.has(e.code)||g.mode==='menu'||orientationBlocked)return;if(e.code==='Space'&&g.mode!=='playing'&&document.activeElement?.tagName==='BUTTON')return;e.preventDefault();g.press(e.code)},{passive:false});
+ window.addEventListener('keyup',e=>{if(supported.has(e.code)&&g.mode!=='menu'&&!orientationBlocked){e.preventDefault();g.releaseKey(e.code)}},{passive:false});
  window.addEventListener('blur',()=>{cancelGesture();g.clearInput();if(g.mode==='playing')g.pause()});document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelGesture();if(g.mode==='playing')g.pause()}});
  // Touch-only input on the court; keyboard and mouse retain their previous behavior.
- const court=$('game');let gesture=null;
+ const court=$('game');let gesture=null,forcedLandscape=false,orientationBlocked=false;
  function setOrientation(){
    const portrait=!!window.matchMedia?.('(orientation:portrait) and (max-width:700px)').matches;
-   if(portrait===!!g.viewPortrait)return;
-   cancelGesture();g.clearInput();g.viewPortrait=portrait;court.width=portrait?H:W;court.height=portrait?W+PORTRAIT_PAD*2:H;
-   renderer.c.imageSmoothingEnabled=false
+   const playing=g.mode!=='menu';
+   if(!portrait||!playing)forcedLandscape=false;
+   const blocked=playing&&portrait&&!forcedLandscape;
+   const landscape=playing&&(forcedLandscape||!!window.matchMedia?.('(orientation:landscape) and (max-height:600px)').matches);
+   const changed=blocked!==orientationBlocked||document.body.classList.contains('forced-landscape')!==forcedLandscape||document.body.classList.contains('landscape-match')!==landscape;
+   if(changed){cancelGesture();g.clearInput();acc=0;last=performance.now()}
+   orientationBlocked=blocked;
+   document.body.classList.toggle('forced-landscape',forcedLandscape);
+   document.body.classList.toggle('landscape-match',landscape);
+   $('rotateGate').hidden=!blocked;$('appShell').inert=blocked;
+   if(changed&&blocked)$('forceLandscape').focus({preventScroll:true});
+   else if(changed&&playing&&!blocked)court.focus({preventScroll:true});
  }
+ $('forceLandscape').onclick=()=>{forcedLandscape=true;setOrientation()};
+ $('rotateBack').onclick=showLobby;
  setOrientation();window.addEventListener('resize',setOrientation);
- function courtPoint(e){const r=court.getBoundingClientRect(),v=worldPoint((e.clientX-r.left)*court.width/r.width,(e.clientY-r.top)*court.height/r.height,!!g.viewPortrait);return {x:clamp(v.x,0,W),y:clamp(v.y,0,H)}}
- function friendlyAt(x,y){const distance=p=>g.viewPortrait?len(p.x-16-x,p.y-y):len(p.x-x,p.y-16-y);return g.players.filter(p=>p.side===0&&p.alive&&distance(p)<24).sort((a,b)=>distance(a)-distance(b))[0]}
- function validGesture(t){return t&&g.mode==='playing'&&g.countdown<=0&&t.round===g.round&&t.stage===g.training?.step}
+ function courtPoint(e){
+   const r=court.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+   const v=forcedLandscape?{x:y*W/r.height,y:(r.width-x)*H/r.width}:{x:x*W/r.width,y:y*H/r.height};
+   return {x:clamp(v.x,0,W),y:clamp(v.y,0,H)}
+ }
+ function friendlyAt(x,y){const distance=p=>len(p.x-x,p.y-16-y);return g.players.filter(p=>p.side===0&&p.alive&&distance(p)<24).sort((a,b)=>distance(a)-distance(b))[0]}
+ function validGesture(t){return t&&!orientationBlocked&&g.mode==='playing'&&g.countdown<=0&&t.round===g.round&&t.stage===g.training?.step}
  function cancelGesture(){
    if(gesture?.charged){g.charging=false;g.charge=0}
    gesture=null;g.touchVector=[0,0]
  }
  court.addEventListener('pointerdown',e=>{
-   if(g.mode!=='playing'||g.countdown>0)return;
+   if(orientationBlocked||g.mode!=='playing'||g.countdown>0)return;
    const {x,y}=courtPoint(e),p=friendlyAt(x,y);
    if(e.pointerType!=='touch'&&e.pointerType!=='pen'){
      if(g.ball.holder===g.selected)g.aim(x,y);else if(!g.training&&p&&p.id!==g.selected)g.choose(p.id);return
@@ -640,7 +655,7 @@ if(typeof document!=='undefined'){
    e.preventDefault();if(!validGesture(t)){cancelGesture();return}
    const dx=e.clientX-t.clientX,dy=e.clientY-t.clientY;
    if(!t.dragged&&len(dx,dy)>9){t.dragged=true;if(t.charged){g.charging=false;g.charge=0;t.charged=false}}
-   if(t.dragged){g.touchVector=len(dx,dy)>5?(g.viewPortrait?norm(dy,-dx):norm(dx,dy)):[0,0]}
+   if(t.dragged){g.touchVector=len(dx,dy)>5?(forcedLandscape?norm(dy,-dx):norm(dx,dy)):[0,0]}
  });
  court.addEventListener('pointerup',e=>{
    const t=gesture;if(!t||t.id!==e.pointerId)return;e.preventDefault();
@@ -659,12 +674,12 @@ if(typeof document!=='undefined'){
  });
  for(const ev of ['pointercancel','lostpointercapture'])court.addEventListener(ev,e=>{if(gesture?.id===e.pointerId)cancelGesture()});
  function frame(now){
-   let dt=Math.min(.25,Math.max(0,(now-last)/1000));last=now;acc+=dt;let stepCount=0;
+   let dt=Math.min(.25,Math.max(0,(now-last)/1000));last=now;if(orientationBlocked){acc=0;requestAnimationFrame(frame);return}acc+=dt;let stepCount=0;
    while(acc>=STEP&&stepCount<30){g.update(STEP);if(gesture&&!validGesture(gesture))cancelGesture();acc-=STEP;stepCount++}
    if(g.mode!=='menu'){renderer.draw(clamp(acc/STEP,0,1));uiTime+=dt;if(uiTime>.08||g.mode!==previousMode){updateUI();uiTime=0}}
    while(g.events.length){let event=g.events.shift();beep(event.type)}
    requestAnimationFrame(frame)
  }
- window.getGameState=()=>g.snapshot();
+ window.getGameState=()=>({...g.snapshot(),orientationBlocked,forcedLandscape});
  requestAnimationFrame(frame);
 }

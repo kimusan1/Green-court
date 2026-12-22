@@ -2,10 +2,10 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta name="theme-color" content="#233d45">
-<title>GREEN COURT · 냥볼 리그</title><link rel="stylesheet" href="style.css?v=2.2">
+<title>GREEN COURT · 냥볼 리그</title><link rel="stylesheet" href="style.css?v=2.3">
 </head>
 <body>
-<main class="shell">
+<main class="shell" id="appShell">
 <header class="mast">
 <div class="wordmark"><div class="crest" aria-hidden="true"><i></i><b></b><span></span></div><div><strong>GREEN COURT</strong><small>냥볼 리그 · NEKO DODGE</small></div></div>
 <div class="topActions"><button id="sound" aria-label="소리 켜기" title="효과음">♪ OFF</button><button id="pause" disabled>Ⅱ 정지</button><button id="home" hidden>팀 선택</button></div>
@@ -41,6 +41,15 @@
     <div class="matchStats"><span>공격 <b id="hitCount">0</b></span><span>캐치 <b id="catchCount">0</b></span><span>패스 <b id="passCount">0</b></span></div>
   </div>
 </section>
-<footer><span>GREEN COURT · ORIGINAL CAT SPORTS</span><span>v2.2</span></footer>
+<footer><span>GREEN COURT · ORIGINAL CAT SPORTS</span><span>v2.3</span></footer>
 </main>
-<script src="game.js?v=2.2"></script></body></html>
+<section id="rotateGate" class="rotateGate" role="dialog" aria-modal="true" aria-labelledby="rotateTitle" hidden>
+  <div class="rotateCard">
+    <div class="rotatePhone" aria-hidden="true"><span></span></div>
+    <h2 id="rotateTitle">휴대폰을 가로로 돌려주세요</h2>
+    <p>가로 화면에서 넓은 경기장을 즐길 수 있어요.<br>회전이 잠겨 있다면 아래 버튼을 눌러주세요.</p>
+    <button class="primary" id="forceLandscape">가로 화면 열기</button>
+    <button class="secondary" id="rotateBack">팀 선택</button>
+  </div>
+</section>
+<script src="game.js?v=2.3"></script></body></html>
