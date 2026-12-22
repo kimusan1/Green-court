@@ -163,4 +163,9 @@ test('skill events name the skill so each can have its own sound',()=>{
 test('touch skill aims at an opponent even when running away',()=>{
   setup();const p=hold(1);pos(p,300,220);for(const q of g.live(1))pos(q,560,150);p.dir=Math.PI;p.gauge=100;g.useSkill(p,true);assert.ok(g.ball.skill&&g.ball.vx>0&&g.ball.vy<0)
 });
+test('throws, passes and outs say which cat should meow',()=>{
+  setup();let p=hold(3);g.events=[];g.attack(p,.5,null,false);let e=g.events.find(e=>e.type==='throw');assert.equal(e.side,0);assert.equal(e.role,3);
+  setup();p=hold(1);g.events=[];g.pass(p);assert.equal(g.events.find(e=>e.type==='pass').role,1);
+  g.out(g.byId(104));e=g.events.find(e=>e.type==='hit');assert.equal(e.side,1);assert.equal(e.role,4)
+});
 console.log('All engine checks passed.');

@@ -1,5 +1,5 @@
 'use strict';
-/* GREEN COURT v3.6: Canvas scene graph, hit regions and touch coordinate transforms.
+/* GREEN COURT v3.7: Canvas scene graph, hit regions and touch coordinate transforms.
    The DOM is only a bootstrap surface; no HTML menus, buttons, HUD or dialog. */
 (()=>{
 const canvas=document.getElementById('game'),c=canvas.getContext('2d'),g=new DodgeGame();
@@ -45,6 +45,10 @@ const SOUNDS={
  break:[['noise',5200,900,0,.4,.7,'highpass'],['triangle',1250,310,0,.3,.5],['triangle',1660,420,.06,.3,.4]]
 };
 let noiseBuffer=null;
+function noiseFor(ctx){
+ if(!noiseBuffer||noiseBuffer.sampleRate!==ctx.sampleRate){noiseBuffer=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);const d=noiseBuffer.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
+ return noiseBuffer
+}
 function playSound(ctx,parts,volume=.075){
  const now=ctx.currentTime;
  for(const [wave,from,to,start,length,level,filter] of parts){
@@ -52,16 +56,41 @@ function playSound(ctx,parts,volume=.075){
   v.gain.setValueAtTime(.0001,at);v.gain.exponentialRampToValueAtTime(level*volume,at+Math.min(.015,length/4));v.gain.exponentialRampToValueAtTime(.0001,end);v.connect(ctx.destination);
   let source;
   if(wave==='noise'){
-   if(!noiseBuffer||noiseBuffer.sampleRate!==ctx.sampleRate){noiseBuffer=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);const d=noiseBuffer.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
-   source=ctx.createBufferSource();source.buffer=noiseBuffer;const f=ctx.createBiquadFilter();f.type=filter;f.frequency.setValueAtTime(from,at);f.frequency.exponentialRampToValueAtTime(to,end);source.connect(f);f.connect(v)
+   source=ctx.createBufferSource();source.buffer=noiseFor(ctx);const f=ctx.createBiquadFilter();f.type=filter;f.frequency.setValueAtTime(from,at);f.frequency.exponentialRampToValueAtTime(to,end);source.connect(f);f.connect(v)
   }else{source=ctx.createOscillator();source.type=wave;source.frequency.setValueAtTime(from,at);source.frequency.exponentialRampToValueAtTime(to,end);source.connect(v)}
   source.start(at);source.stop(end)
  }
+}
+/* Cat voices: a buzzing pitch curve shaped by three moving mouth resonances.
+   Curves are [share of the length, value]; formants are [curve, sharpness, level]. */
+const VOICES={
+ // "nyaang": closed nasal start, open mouth, soft nasal tail.
+ throw:{length:.46,volume:.2,rough:0,pitch:[[0,500],[.22,690],[.5,640],[1,430]],loud:[[0,0],[.08,.45],[.3,1],[.65,.7],[1,0]],
+  formants:[[[[0,330],[.3,980],[.6,900],[1,380]],5,1],[[[0,2500],[.3,1750],[.65,1500],[1,1150]],8,.7],[[[0,3300],[1,2900]],9,.25]]},
+ // A sharp yowl: jumps high, rasps, and ends in a hiss.
+ out:{length:.62,volume:.2,rough:.55,pitch:[[0,620],[.14,1180],[.45,1040],[.75,820],[1,460]],loud:[[0,0],[.04,1],[.5,.9],[.8,.45],[1,0]],
+  formants:[[[[0,700],[.15,1250],[.7,1100],[1,600]],4,1],[[[0,2300],[.2,2500],[1,1700]],6,.9],[[[0,3900],[1,3300]],7,.5]]}
+};
+const voicePitch=(side,role)=>[1,1.12,1.2,.84,1.06,1.26,.9,1.16][role]*(side?.94:1);
+function playVoice(ctx,name,pitch=1){
+ const {length,volume,rough,pitch:tune,loud,formants}=VOICES[name],at=ctx.currentTime+.005,end=at+length;
+ const curve=(param,points,scale=1)=>points.forEach(([q,value],i)=>param[i?'linearRampToValueAtTime':'setValueAtTime'](value*scale,at+q*length));
+ const voice=ctx.createOscillator(),wobble=ctx.createOscillator(),depth=ctx.createGain(),out=ctx.createGain(),nodes=[voice,wobble];
+ voice.type='sawtooth';curve(voice.frequency,tune,pitch);
+ wobble.frequency.value=rough?74:7;depth.gain.value=rough?95:9;wobble.connect(depth);depth.connect(voice.frequency);
+ curve(out.gain,loud,volume);out.connect(ctx.destination);
+ for(const [path,sharp,level] of formants){const f=ctx.createBiquadFilter(),v=ctx.createGain();f.type='bandpass';f.Q.value=sharp;curve(f.frequency,path,.6+.4*pitch);v.gain.value=level;voice.connect(f);f.connect(v);v.connect(out)}
+ if(rough){
+  const s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),v=ctx.createGain();s.buffer=noiseFor(ctx);f.type='bandpass';f.frequency.value=4200;f.Q.value=1.2;
+  curve(v.gain,[[0,0],[.1,.25],[.6,.35],[.85,.6],[1,0]],rough*volume*.6);s.connect(f);f.connect(v);v.connect(ctx.destination);nodes.push(s)
+ }
+ for(const n of nodes){n.start(at);n.stop(end)}
 }
 /* ---- end synth ---- */
  function beep(kind,event={}){
    if(!sound)return;
    try{audio??=new (window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume().catch(()=>{});
+     const voice=kind==='hit'?'out':kind==='throw'||kind==='pass'?'throw':null;if(voice)playVoice(audio,voice,voicePitch(event.side,event.role));
      const layered=SOUNDS[kind==='skill'?event.kind:kind==='hit'&&event.skill?'skillHit':kind];if(layered){playSound(audio,layered);return}
      const map={start:[440,610,.17,'triangle'],throw:[350,130,.13,'sine'],pass:[480,720,.11,'triangle'],passReceive:[580,850,.12,'triangle'],pickup:[450,620,.10,'sine'],hit:[180,64,.18,'square'],catch:[430,880,.21,'triangle'],dodge:[330,500,.07,'sine'],skill:[420,1040,.35,'triangle'],roundEnd:[340,770,.35,'triangle'],switch:[470,530,.07,'sine'],block:[140,440,.12,'triangle']},m=map[kind];if(!m)return;
      const o=audio.createOscillator(),v=audio.createGain(),n=audio.currentTime;o.type=m[3];o.frequency.setValueAtTime(m[0],n);o.frequency.exponentialRampToValueAtTime(m[1],n+m[2]);v.gain.setValueAtTime(.045,n);v.gain.exponentialRampToValueAtTime(.0001,n+m[2]);o.connect(v);v.connect(audio.destination);o.start(n);o.stop(n+m[2])

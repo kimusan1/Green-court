@@ -1,5 +1,5 @@
 'use strict';
-/* GREEN COURT v3.6 — original pixel cat dodgeball, no external assets. */
+/* GREEN COURT v3.7 — original pixel cat dodgeball, no external assets. */
 const W=800,H=450,PORTRAIT_PAD=10;
 const viewPoint=(x,y,portrait)=>portrait?{x:H-y,y:x+PORTRAIT_PAD}:{x,y};
 const worldPoint=(x,y,portrait)=>portrait?{x:y-PORTRAIT_PAD,y:H-x}:{x,y};
@@ -244,7 +244,7 @@ class DodgeGame {
      if(team.element==='투지')speed*=1+.07*(this.infieldCount-this.live(p.side).length);
    }else this.gain(p,passTarget?13:9);
    b.state=passTarget?'pass':'shot';b.holder=null;b.owner=p.side;b.shooter=p.id;b.x=p.x+nx*13;b.y=p.y+ny*13;b.prevX=b.x;b.prevY=b.y;b.vx=nx*speed;b.vy=ny*speed;b.trail=[];p.dir=Math.atan2(ny,nx);p.hold=0;p.wind=.22;
-   this.charging=false;this.charge=0;this.burst(b.x,b.y-8,skill?team.effect:'#ffe8a6',passTarget?5:10);this.emit(passTarget?'pass':'throw');
+   this.charging=false;this.charge=0;this.burst(b.x,b.y-8,skill?team.effect:'#ffe8a6',passTarget?5:10);this.emit(passTarget?'pass':'throw',{side:p.side,role:p.role});
    if(p.side===1&&!passTarget)this.defend();
    if(p.side===0&&p.outer&&!passTarget&&!this.training&&p.id===this.selected)this.returnToInfield();
    return true
@@ -265,7 +265,7 @@ class DodgeGame {
  }
  out(p){
    if(!p.alive||p.outer)return;
-   p.alive=false;p.vx=p.vy=0;this.shake=.15;this.flash=.09;this.burst(p.x,p.y-8,this.teamInfo(p).effect,20);this.burst(p.x,p.y-9,'#fff0b0',12);this.float(p.x,p.y-36,'OUT!','#ffd49b');this.emit('hit',{side:p.side,skill:this.ball.state==='shot'&&this.ball.skill});
+   p.alive=false;p.vx=p.vy=0;this.shake=.15;this.flash=.09;this.burst(p.x,p.y-8,this.teamInfo(p).effect,20);this.burst(p.x,p.y-9,'#fff0b0',12);this.float(p.x,p.y-36,'OUT!','#ffd49b');this.emit('hit',{side:p.side,role:p.role,skill:this.ball.state==='shot'&&this.ball.skill});
    if(p.side===1)this.stats.hits++;
    if(p.id===this.selected){const q=this.live(0)[0]||this.players.find(q=>q.side===0&&q.alive);if(q)this.choose(q.id)}
    if(this.live(p.side).length===0)this.finish(1-p.side,'상대 내야 전원 아웃!')
