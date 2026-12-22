@@ -1,5 +1,5 @@
 'use strict';
-/* GREEN COURT v3.5: Canvas scene graph, hit regions and touch coordinate transforms.
+/* GREEN COURT v3.6: Canvas scene graph, hit regions and touch coordinate transforms.
    The DOM is only a bootstrap surface; no HTML menus, buttons, HUD or dialog. */
 (()=>{
 const canvas=document.getElementById('game'),c=canvas.getContext('2d'),g=new DodgeGame();
@@ -7,6 +7,7 @@ const surface=(w,h)=>{const a=document.createElement('canvas');a.width=w;a.heigh
 const world=surface(W,H),glow=surface(32,18),renderer=new Renderer(world,g);
 const C={ink:'#12261d',sub:'#56685d',surface:'#ffffff',soft:'#ebf1ea',softDown:'#d9e4d8',line:'#d3ded3',grass:'#2c7a4c',grassAlt:'#297347',chalk:'#ffffff',onGrass:'#e2f3e2',hud:'#10231beb',hudLine:'#ffffff24',hudSub:'#b9cdbf',primary:'#ff9a4d',primaryDown:'#ee8434',warn:'#ffb057'};
 let chosenTeam=0,chosenRole=0,difficulty='normal',sound=false,audio=null,tutorialSeen=false;
+let touchSeen=false;const padTouches=new Map();
 let layout={},buttons=[],focusId='',hoverId='',pressed=null,gesture=null,last=performance.now(),acc=0,lastViewport='',forcedLandscape=false,glowKey='';
 const INFIELD=5,TUTORIAL_INFIELD=2,STEP=1/120,TUTORIAL_KEY='greenCourtTutorial:v2.1';
 try{tutorialSeen=window.localStorage?.getItem(TUTORIAL_KEY)==='done'}catch{}
@@ -16,7 +17,7 @@ const lessons=[
  ['이동','방향키나 WASD로 움직여 보세요','코트를 드래그해 움직여 보세요'],
  ['공 줍기','공에 가까이 가면 자동으로 잡아요','공 쪽으로 드래그하면 자동으로 잡아요'],
  ['패스','아군 쪽을 향하고 X를 누르세요','패스할 아군을 탭하세요'],
- ['스킬 공격','상대를 향하고 C를 누르세요','상대 코트를 길게 눌렀다 떼세요'],
+ ['스킬 공격','상대를 향하고 C를 누르세요','오른쪽 스킬 버튼을 누르세요'],
  ['캐치','공이 닿기 직전에 Space를 누르세요','공이 닿기 직전에 내 선수를 탭하세요']
 ];
 function markTutorialSeen(){tutorialSeen=true;try{window.localStorage?.setItem(TUTORIAL_KEY,'done')}catch{}}
@@ -263,7 +264,7 @@ function scoreboard(cx,y){
 function lesson(x,y,w){
  const i=Math.min(4,g.training.step),h=34,[title,keys,touch]=lessons[i];box(x,y,w,h,12,C.hud,C.hudLine);
  for(let n=0;n<5;n++)box(x+12+n*11,y+14,n===i?9:7,6,3,n<=i?C.primary:'#ffffff40');
- text(title,x+76,y+18,14,C.chalk,'left',800,70);text(isPhone()||window.matchMedia?.('(pointer:coarse)')?.matches?touch:keys,x+150,y+18,13,C.chalk,'left',500,w-238);
+ text(title,x+76,y+18,14,C.chalk,'left',800,70);text(usesTouch()?touch:keys,x+150,y+18,13,C.chalk,'left',500,w-238);
  const id='trainingSkip',bx=x+w-80;hit(id,'튜토리얼 건너뛰기',bx,y,80,h,completeTraining);
  box(bx+2,y+4,74,h-8,9,lit(id)?'#ffffff40':'#ffffff24');focusRing(id,bx+2,y+4,74,h-8,9,C.chalk);text('건너뛰기',bx+39,y+18,12,C.chalk,'center',650)
 }
@@ -282,6 +283,23 @@ function skillCutin(w,y){
  const slide=reducedMotion()?0:Math.max(0,1-age*7)*190,x=s.side?w-cw-8+slide:8-slide;c.save();c.globalAlpha=clamp(s.life*4,0,1);
  box(x,y,cw,h,12,t.shade,t.light,2);cat(index,s.role,s.side?x+cw-24:x+24,y+h-3,.95);
  const tx=s.side?x+cw-48:x+48,align=s.side?'right':'left';text(r.name,tx,y+12,12,t.light,align,650,cw-58);text(r.skill,tx,y+26,15,C.chalk,align,850,cw-58);c.restore()
+}
+/* Thumb buttons, shown only on touch devices. They act on press and work while another finger drags. */
+const usesTouch=()=>touchSeen||isPhone()||!!window.matchMedia?.('(pointer:coarse)')?.matches;
+function padButton(id,label,cx,cy,r,fill,ready,color,action){
+ const held=[...padTouches.values()].includes(id),b=hit(id,label,cx-r,cy-r,r*2,r*2,action);b.pad=true;
+ const circle=(radius,paint,line)=>{c.beginPath();c.arc(cx,cy,radius,0,Math.PI*2);if(line){c.strokeStyle=paint;c.lineWidth=line;c.stroke()}else{c.fillStyle=paint;c.fill()}};
+ circle(r,ready?color:'#10231bd1');if(held)circle(r,'#ffffff40');circle(r-3,'#ffffff30',4);
+ if(fill>0){c.strokeStyle=ready?C.chalk:color;c.lineWidth=4;c.beginPath();c.arc(cx,cy,r-3,-Math.PI/2,-Math.PI/2+Math.PI*2*Math.min(1,fill));c.stroke()}
+ if(focusId===id)circle(r+3,C.chalk,2.5);
+ return ready?C.ink:C.chalk
+}
+function touchPad(w,h){
+ const p=g.active;if(!p||!usesTouch())return;
+ const ready=p.gauge>=99.999,ink=padButton('padSkill','스킬 '+g.roleOf(p).skill,w-40,h-82,32,p.gauge/100,ready,C.primary,()=>{if(g.active)g.useSkill(g.active,true)});
+ text('스킬',w-40,h-88,16,ink,'center',850);text(p.queued>0?'예약됨':ready?'준비!':Math.floor(p.gauge)+'%',w-40,h-70,12,ink,'center',700);
+ const rested=p.cooldown<=0,tone=padButton('padDash','대시',w-38,h-150,27,1-p.cooldown,rested,'#bfe6c6',()=>{if(g.active)g.dodge(g.active)});
+ text('대시',w-38,h-150,15,tone,'center',850)
 }
 /* Match text is drawn at screen resolution, above the pixel arena. */
 function outlined(t,x,y,size,color,alpha=1){
@@ -306,7 +324,7 @@ function match(){
  iconButton('sound','sound',soundLabel(),gutter?bx:bx+bw+6,gutter?by+52:by,bw,bh,toggleSound);
  if(g.training&&g.mode!=='trainingend'){const lw=510;lesson(gutter?w/2-lw/2:Math.min(w/2-lw/2,bx-lw-10),top,lw)}
  else scoreboard(w/2,top);
- activePanel(w/2,bottom);skillCutin(w,bottom);
+ activePanel(w/2,bottom);skillCutin(w,bottom);touchPad(w,h);
  if(g.mode!=='playing')dialog()
 }
 
@@ -362,8 +380,11 @@ function friendlyAt(x,y){const distance=p=>len(p.x-x,p.y-16-y);return g.players.
 function validGesture(t){return t&&g.mode==='playing'&&g.countdown<=0&&t.round===g.round&&t.stage===g.training?.step}
 function capture(e){try{canvas.setPointerCapture(e.pointerId)}catch{}}
 canvas.addEventListener('pointerdown',e=>{
+ if(e.pointerType==='touch'||e.pointerType==='pen')touchSeen=true;
+ const p=point(e),pad=g.mode==='playing'&&buttons.find(b=>b.pad&&contains(b,p));
+ if(pad){e.preventDefault();padTouches.set(e.pointerId,pad.id);capture(e);if(g.countdown<=0)pad.action();return}
  if(gesture||pressed)return;
- const p=point(e),button=buttons.find(b=>contains(b,p));
+ const button=buttons.find(b=>contains(b,p));
  if(button){e.preventDefault();pressed={id:button.id,pointerId:e.pointerId};focusId='';capture(e);return}
  if(g.mode!=='playing'||g.countdown>0||!layout.court||!contains(layout.court,p))return;
  const {x,y}=courtPoint(p),friend=friendlyAt(x,y);
@@ -380,6 +401,7 @@ canvas.addEventListener('pointermove',e=>{
  if(t.dragged)g.touchVector=len(dx,dy)>5?(forcedLandscape?norm(dy,-dx):norm(dx,dy)):[0,0];
 });
 canvas.addEventListener('pointerup',e=>{
+ if(padTouches.delete(e.pointerId))return;
  if(pressed?.pointerId===e.pointerId){const id=pressed.id;pressed=null;if(e.pointerType!=='mouse')hoverId='';const b=buttons.find(b=>b.id===id&&contains(b,point(e)));if(b){b.action();refresh()}return}
  const t=gesture;if(!t||t.id!==e.pointerId)return;e.preventDefault();const valid=validGesture(t);gesture=null;g.touchVector=[0,0];
  if(!valid||t.dragged){if(t.charged){g.charging=false;g.charge=0}return}
@@ -387,12 +409,12 @@ canvas.addEventListener('pointerup',e=>{
  if(!p){g.charging=false;g.charge=0;return}
  if(t.held&&p.id===t.selected&&g.ball.holder===p.id){
   if(ally?.alive&&ally.id!==p.id)g.launch(p,ally.x-p.x,ally.y-p.y,.25,ally);
-  else if(!ally){g.aim(x,y);g.attack(p,Math.max(.18,g.charge))}
+  else if(!ally){g.aim(x,y);g.attack(p,Math.max(.18,g.charge),null,false)}
   g.charging=false;g.charge=0
  }else if(!t.held&&g.ball.holder!==p.id){if(!g.training&&ally?.alive&&ally.id!==p.id)g.choose(ally.id);else if(g.dodge(p))p.catchWindow=.32}
  else if(t.charged){g.charging=false;g.charge=0}
 });
-for(const ev of ['pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>{if(gesture?.id===e.pointerId||pressed?.pointerId===e.pointerId)cancelGesture()});
+for(const ev of ['pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>{padTouches.delete(e.pointerId);if(gesture?.id===e.pointerId||pressed?.pointerId===e.pointerId)cancelGesture()});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 const supported=new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD','Space','KeyX','KeyZ','KeyC','Escape','KeyP']);
 window.addEventListener('keydown',e=>{

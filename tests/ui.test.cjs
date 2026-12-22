@@ -42,6 +42,16 @@ for(let i=0;i<200&&state().training.step===4;i++){let s=state(),p=s.players.find
 assert.equal(state().training.step,5);assert.equal(state().mode,'trainingend');click('dialogPrimary');assert.equal(state().mode,'playing');
 resize(390,620,12);assert.equal(state().forcedLandscape,true);checkFit();assert.equal(canvas.style.top,'12px');step(3000);assert.equal(state().countdown,0);
 const remaining=state().remaining;resize(844,390);assert.equal(state().forcedLandscape,false);checkFit();step(1000);assert.ok(state().remaining<remaining);
+{ // Thumb buttons work while another finger keeps dragging.
+ const pad=(type,id,pointerId)=>{const b=state().ui.buttons.find(b=>b.id===id);assert.ok(b,'missing '+id);const [x,y]=screen(b.x+b.w/2,b.y+b.h/2);events.get(type)({pointerId,pointerType:'touch',clientX:x,clientY:y,preventDefault(){}})};
+ for(const [w,h] of [[844,390],[390,740]]){
+  goHome();resize(w,h);click('start');step(2700);checkFit();
+  touch('pointerdown',300,200);touch('pointermove',300,240);step(60);let q=state().players.find(p=>p.id===state().selected);
+  if(q.cooldown<=0){pad('pointerdown','padDash',2);q=state().players.find(p=>p.id===state().selected);assert.ok(q.cooldown>.9,'dash button');pad('pointerup','padDash',2)}
+  const id=state().selected,y=state().players.find(p=>p.id===id).y;step(120);assert.ok(state().players.find(p=>p.id===id).y>y,'drag survives the second finger');
+  pad('pointerdown','padSkill',2);pad('pointerup','padSkill',2);assert.equal(state().mode,'playing');touch('pointerup',300,240)
+ }
+}
 goHome();down('Tab');assert.ok(canvas.attrs['aria-label']);down('Enter');assert.equal(state().mode,'menu');
 canvas.toBuffer('image/png');
 console.log('PASS Canvas UI: single surface, menu, difficulty, pause, touch tutorial (all 5 stages), rotated pointer mapping, visual viewport offset, native landscape, court bounds, keyboard focus.');

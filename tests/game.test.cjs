@@ -160,4 +160,7 @@ test('rivals use support skills when they help, sooner on harder levels, never i
 test('skill events name the skill so each can have its own sound',()=>{
   setup(5,1);const p=hold(4);p.gauge=100;g.events=[];g.attack(p,1);assert.equal(g.events.find(e=>e.type==='skill').kind,'slash')
 });
+test('touch skill aims at an opponent even when running away',()=>{
+  setup();const p=hold(1);pos(p,300,220);for(const q of g.live(1))pos(q,560,150);p.dir=Math.PI;p.gauge=100;g.useSkill(p,true);assert.ok(g.ball.skill&&g.ball.vx>0&&g.ball.vy<0)
+});
 console.log('All engine checks passed.');

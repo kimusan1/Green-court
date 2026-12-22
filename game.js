@@ -1,5 +1,5 @@
 'use strict';
-/* GREEN COURT v3.5 — original pixel cat dodgeball, no external assets. */
+/* GREEN COURT v3.6 — original pixel cat dodgeball, no external assets. */
 const W=800,H=450,PORTRAIT_PAD=10;
 const viewPoint=(x,y,portrait)=>portrait?{x:H-y,y:x+PORTRAIT_PAD}:{x,y};
 const worldPoint=(x,y,portrait)=>portrait?{x:y-PORTRAIT_PAD,y:H-x}:{x,y};
@@ -136,9 +136,14 @@ class DodgeGame {
  }
  /* Fires at once with the ball. Without it, support skills still fire at once and
     throwing skills are armed so they go off the moment this cat gets the ball. */
- useSkill(p){
+ useSkill(p,autoAim=false){
    if(p.gauge<99.999){this.float(p.x,p.y-35,'스킬 '+Math.floor(p.gauge)+'%','#fff1ad');return false}
-   if(this.ball.holder===p.id)return this.attack(p,1);
+   if(this.ball.holder===p.id){
+     // Touch has no separate aim while running, so throw at the opponent closest to the facing direction.
+     const angle=q=>Math.atan2(q.y-p.y,q.x-p.x),score=q=>Math.abs(turn(p.dir,angle(q)))+dist(p,q)/600;
+     const q=autoAim&&this.opponents(p).sort((a,b)=>score(a)-score(b))[0];
+     return this.attack(p,1,q?angle(q):null)
+   }
    if(this.training)return false;
    if(SUPPORT.has(this.roleOf(p).kind)){this.castSkill(p);return true}
    p.queued=4;this.float(p.x,p.y-35,'공 잡으면 스킬!','#fff1ad');return true
