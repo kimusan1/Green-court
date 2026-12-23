@@ -5,11 +5,11 @@ const events=new Map(),windowEvents=new Map(),docEvents=new Map(),viewportEvents
 const canvas=createCanvas(800,450);
 Object.assign(canvas,{style:{},attrs:{},setAttribute(k,v){this.attrs[k]=v},focus(){},setPointerCapture(){},addEventListener(k,f){events.set(k,f)},getBoundingClientRect(){return{left:parseFloat(this.style.left),top:parseFloat(this.style.top),width:parseFloat(this.style.width),height:parseFloat(this.style.height)}}});
 const viewport={width:1365,height:900,offsetLeft:0,offsetTop:0,addEventListener:(k,f)=>viewportEvents.set(k,f)};
-const window={visualViewport:viewport,devicePixelRatio:1,matchMedia:()=>({matches:viewport.width<701}),addEventListener:(k,f)=>windowEvents.set(k,f),localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)}};
+const window={visualViewport:viewport,devicePixelRatio:1,matchMedia:()=>({matches:viewport.width<701}),addEventListener:(k,f)=>windowEvents.set(k,f),localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}};
 const document={getElementById:id=>{assert.equal(id,'game');return canvas},createElement:tag=>{assert.equal(tag,'canvas');return createCanvas(800,450)},addEventListener:(k,f)=>docEvents.set(k,f),hidden:false};
 let next=()=>{},now=0;
 const ctx=vm.createContext({console,Math,document,window,performance:{now:()=>now},requestAnimationFrame:f=>next=f});
-vm.runInContext(read('game.js'),ctx);vm.runInContext(read('ui.js'),ctx);
+for(const file of ['game.js','story.js','story-ui.js','ui.js'])vm.runInContext(read(file),ctx);
 const state=()=>window.getGameState(),step=ms=>{for(let i=0;i<Math.ceil(ms/16.67);i++){now+=16.67;next(now)}};
 const event=(type,x,y,pointerType='touch')=>events.get(type)({pointerId:1,pointerType,clientX:x,clientY:y,preventDefault(){}});
 const screen=(x,y)=>{const s=state(),l=s.ui,r=canvas.getBoundingClientRect(),sx=l.ox+x*l.scale,sy=l.oy+y*l.scale;return s.forcedLandscape?[r.left+l.screenWidth-sy,r.top+sx]:[r.left+sx,r.top+sy]};
@@ -53,5 +53,29 @@ const remaining=state().remaining;resize(844,390);assert.equal(state().forcedLan
  }
 }
 goHome();down('Tab');assert.ok(canvas.attrs['aria-label']);down('Enter');assert.equal(state().mode,'menu');
+{ // Story mode, from the lobby to an ending, using only the visible buttons.
+ const s=()=>state().story,ids=()=>state().ui.buttons.map(b=>b.id),inside=()=>{const l=state().ui;for(const b of l.buttons)assert.ok(b.x>=0&&b.y>=0&&b.x+b.w<=l.width+.001&&b.y+b.h<=l.height+.001,'story button out of bounds '+b.id+' at '+l.screenWidth)};
+ let real=false;
+ for(const [w,h] of [[390,740],[844,390],[1365,900],[768,1024]]){
+  resize(w,h);assert.equal(state().mode,'menu');click('story');inside();assert.equal(s().page,'home');click('name2');click('storyNew');assert.equal(s().state.name,'호두');const seen=new Set();let n=0;
+  while(s().step.t!=='ending'&&n++<1500){
+   const t=s().step.t;seen.add(t);inside();
+   if(t==='scene'){if(n%3)click('storyNext');else if(n%2)down('Space');else click('storySkip')}
+   else if(t==='report')click('storyNext');
+   else if(t==='event')click('choice1');
+   else if(t==='match'){
+    if(!real){real=true;click('storyPlay');assert.equal(state().mode,'playing');assert.equal(state().team,6);assert.equal(state().level,'story1');checkFit();step(2800);click('pause');click('dialogSecondary');assert.equal(state().mode,'menu');assert.equal(s().step.t,'match')}
+    click('storyAuto')
+   }else{
+    if(!seen.has('shop')){seen.add('shop');click('storyShop');inside();assert.equal(s().page,'shop');click('itemsoup');click('shopBack')}
+    const saved=JSON.parse(storage.get('greenCourtStory:v1'));assert.equal(saved.week,s().state.week);click(s().state.energy<34?'actnap':'actcatch')
+   }
+  }
+  assert.equal(s().step.t,'ending');for(const t of ['scene','plan','report','event','match'])assert.ok(seen.has(t),t);inside();step(50);assert.ok(s().album.length>=1);
+  click('storyEnd');assert.equal(storage.has('greenCourtStory:v1'),false);assert.equal(s().page,'home');inside();click('storyExit');assert.equal(s(),null);assert.equal(state().ui.buttons.filter(b=>/^team\d$/.test(b.id)).length,6)
+ }
+ click('story');click('storyNew');click('storySkip');click('storyHome');assert.ok(ids().includes('storyContinue'));click('storyRestart');inside();click('storyBack');click('storyContinue');assert.equal(s().step.t,'plan');click('storyHome');click('storyExit');
+ click('start');assert.equal(state().mode,'playing');assert.notEqual(state().team,6);goHome()
+}
 canvas.toBuffer('image/png');
-console.log('PASS Canvas UI: single surface, menu, difficulty, pause, touch tutorial (all 5 stages), rotated pointer mapping, visual viewport offset, native landscape, court bounds, keyboard focus.');
+console.log('PASS Canvas UI: single surface, menu, difficulty, pause, touch tutorial (all 5 stages), rotated pointer mapping, visual viewport offset, native landscape, court bounds, keyboard focus, story mode to an ending.');

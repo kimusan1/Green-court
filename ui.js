@@ -1,5 +1,5 @@
 'use strict';
-/* GREEN COURT v3.7: Canvas scene graph, hit regions and touch coordinate transforms.
+/* GREEN COURT v4.0: Canvas scene graph, hit regions and touch coordinate transforms.
    The DOM is only a bootstrap surface; no HTML menus, buttons, HUD or dialog. */
 (()=>{
 const canvas=document.getElementById('game'),c=canvas.getContext('2d'),g=new DodgeGame();
@@ -173,10 +173,17 @@ const soundLabel=()=>sound?'소리 끄기':'소리 켜기';
 function toggleSound(){sound=!sound;beep('switch')}
 function cancelGesture(){if(gesture?.charged){g.charging=false;g.charge=0}gesture=null;pressed=null;g.touchVector=[0,0]}
 function transition(){cancelGesture();g.clearInput();focusId='';hoverId='';refresh(true);canvas.focus({preventScroll:true})}
-function beginMatch(rival=null){g.infieldCount=INFIELD;g.start(chosenTeam,rival,difficulty);transition()}
-function beginTutorial(){g.infieldCount=TUTORIAL_INFIELD;g.beginTraining(chosenTeam,null,difficulty);transition()}
+function beginMatch(rival=null){g.story=null;g.infieldCount=INFIELD;g.start(chosenTeam,rival,difficulty);transition()}
+function beginTutorial(){g.story=null;g.infieldCount=TUTORIAL_INFIELD;g.beginTraining(chosenTeam,null,difficulty);transition()}
 function start(){tutorialSeen?beginMatch():beginTutorial()}
 function completeTraining(){markTutorialSeen();beginMatch()}
+/* Story screens live in story-ui.js and draw with this file's primitives. */
+let inStory=false;
+const story=storyView({c,C,g,hit,box,card,text,cat,avatar,button,iconButton,lit,focusRing,surface,beep,reducedMotion,get layout(){return layout},get sound(){return sound},soundLabel,toggleSound,
+ clearFocus(){focusId=''},leave(){inStory=false;transition()},
+ play(match,boost){g.infieldCount=INFIELD;g.story=boost;g.start(CLUB,match.team,match.level);transition()}});
+function openStory(){inStory=true;story.open();transition()}
+function endStoryMatch(){const win=g.score[0]===2;g.lobby();g.story=null;story.finishMatch(win);transition()}
 function showLobby(){g.lobby();transition()}
 function pause(){g.pause();transition()}
 
@@ -221,7 +228,7 @@ function teamTile(i,x,y,w,h){
 }
 function settings(x,y,w){
  text('팀',x,y+6,13,C.sub,'left',650);
- TEAM.forEach((_,i)=>{const wide=i===TEAM.length-1&&i%2===0;teamTile(i,x+i%2*((w+8)/2),y+20+Math.floor(i/2)*66,wide?w:(w-8)/2,58)});
+ TEAM.slice(0,LEAGUE).forEach((_,i)=>{const wide=i===LEAGUE-1&&i%2===0;teamTile(i,x+i%2*((w+8)/2),y+20+Math.floor(i/2)*66,wide?w:(w-8)/2,58)});
  text('난이도',x,y+233,13,C.sub,'left',650);
  segmented([['easy','입문'],['normal','일반'],['hard','도전']].map(([d,label])=>['level'+d,label,difficulty===d,()=>difficulty=d]),x,y+246,w,40)
 }
@@ -257,15 +264,17 @@ function menu(){
   box(b.x,sheet,b.w,b.y+b.h-sheet+30,24,C.surface);
   settings(x,sheet+15,cw);
   button('start','경기 시작',x,sheet+317,cw,50,start,true);
-  button('tutorial','튜토리얼',x,sheet+375,cw,42,beginTutorial);
+  button('story','스토리 모드',x,sheet+375,(cw-8)*.58,42,openStory);
+  button('tutorial','튜토리얼',x+(cw-8)*.58+8,sheet+375,(cw-8)*.42,42,beginTutorial);
   squad(x,cw,front-70*size/1.55,front,size*.74,size);skillCard(x,sheet-54,cw);return
  }
  const pw=368,ph=402,px0=w-pw-14,py=(h-ph)/2,sw=px0-14-22,front=h-88,size=Math.min(2.8,sw/212,h/205);
  lawn(front-34);
  iconButton('sound','sound',soundLabel(),px0-14-44,14,44,40,toggleSound);
  card(px0,py,pw,ph,24);settings(px0+18,py+17,pw-36);
- button('start','경기 시작',px0+18,py+331,216,54,start,true);
- button('tutorial','튜토리얼',px0+242,py+331,108,54,beginTutorial);
+ button('start','경기 시작',px0+18,py+331,126,54,start,true);
+ button('story','스토리 모드',px0+152,py+331,106,54,openStory);
+ button('tutorial','튜토리얼',px0+266,py+331,84,54,beginTutorial);
  brand(22,34);
  text(t.name,22,76,36,C.chalk,'left',850,sw);text(t.breed+' · '+t.description,22,106,14,C.onGrass,'left',500,sw);
  squad(22,sw,front-52*size,front,size*.76,size);skillCard(22,h-62,sw)
@@ -384,12 +393,14 @@ function dialog(){
  else if(g.mode==='trainingend'){markTutorialSeen();title='튜토리얼 완료!';detail='이제 진짜 경기에 도전해 보세요.';primary='경기 시작';action=completeTraining}
  else if(!ended){title='라운드 종료';detail=g.roundReason;primary='다음 라운드';action=()=>{g.nextRound();transition()}}
  else{title=g.score[0]===2?'승리!':'아쉬운 패배';detail=TEAM[g.score[0]===2?g.team:g.rival].name+' 팀이 이겼어요.';primary='다시 경기';action=()=>beginMatch(g.rival)}
- const dw=380,dh=184+(scored?84:0)+(ended?60:0),x=(w-dw)/2,y=(h-dh)/2,inner=dw-48;card(x,y,dw,dh,24);
+ if(g.story&&ended){primary='이야기 계속';action=endStoryMatch}
+ const leave=g.story?'스토리로 나가기':'팀 선택';
+ const dw=380,dh=184+(scored?84:0)+(ended?60:0)-(g.story&&ended?42:0),x=(w-dw)/2,y=(h-dh)/2,inner=dw-48;card(x,y,dw,dh,24);
  text(title,w/2,y+34,24,C.ink,'center',850,inner);text(detail,w/2,y+62,14,C.sub,'center',500,inner);
  let top=y+82;if(scored){result(x,top+4,dw);top+=84}
  if(ended){[['공격 성공',g.stats.hits],['캐치',g.stats.catches],['패스',g.stats.passes]].forEach(([label,n],i)=>{const cx=x+24+inner*(i+.5)/3;text(n,cx,top+16,20,C.ink,'center',800);text(label,cx,top+37,12,C.sub,'center',550)});top+=60}
  button('dialogPrimary',primary,x+24,top,inner,46,action,true);
- const row=paused?[['keyboard','키보드 조작',()=>{keyboardHelp=true;focusId=''}],['dialogSound',soundLabel(),toggleSound],['dialogSecondary','팀 선택',showLobby]]:[['dialogSecondary','팀 선택',showLobby]];
+ const row=paused?[['keyboard','키보드 조작',()=>{keyboardHelp=true;focusId=''}],['dialogSound',soundLabel(),toggleSound],['dialogSecondary',leave,showLobby]]:g.story&&ended?[]:[['dialogSecondary',leave,showLobby]];
  const each=(inner-8*(row.length-1))/row.length;row.forEach(([id,label,fn],i)=>button(id,label,x+24+i*(each+8),top+54,each,36,fn))
 }
 function refresh(force=false){
@@ -397,7 +408,7 @@ function refresh(force=false){
  c.setTransform(l.dpr,0,0,l.dpr,0,0);rect(0,0,l.screenWidth,l.screenHeight,C.ink);c.save();
  if(forcedLandscape){c.translate(l.screenWidth,0);c.rotate(Math.PI/2)}
  c.translate(l.ox,l.oy);c.scale(l.scale,l.scale);
- if(g.mode==='menu')menu();else{renderer.draw(clamp(acc/STEP,0,1));match()}
+ if(g.mode==='menu'&&inStory)story.draw();else if(g.mode==='menu')menu();else{renderer.draw(clamp(acc/STEP,0,1));match()}
  c.restore()
 }
 function point(e){
@@ -440,7 +451,7 @@ canvas.addEventListener('pointerup',e=>{
   if(ally?.alive&&ally.id!==p.id)g.launch(p,ally.x-p.x,ally.y-p.y,.25,ally);
   else if(!ally){g.aim(x,y);g.attack(p,Math.max(.18,g.charge),null,false)}
   g.charging=false;g.charge=0
- }else if(!t.held&&g.ball.holder!==p.id){if(!g.training&&ally?.alive&&ally.id!==p.id)g.choose(ally.id);else if(g.dodge(p))p.catchWindow=.32}
+ }else if(!t.held&&g.ball.holder!==p.id){if(!g.training&&ally?.alive&&ally.id!==p.id)g.choose(ally.id);else if(g.dodge(p))p.catchWindow=g.catchTime(p)}
  else if(t.charged){g.charging=false;g.charge=0}
 });
 for(const ev of ['pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>{padTouches.delete(e.pointerId);if(gesture?.id===e.pointerId||pressed?.pointerId===e.pointerId)cancelGesture()});
@@ -451,6 +462,7 @@ window.addEventListener('keydown',e=>{
  if(keyboardHelp&&(e.code==='Escape'||e.code==='KeyP')){e.preventDefault();keyboardHelp=false;focusId='keyboard';refresh();return}
  if(e.code==='Tab'&&buttons.length){e.preventDefault();let i=buttons.findIndex(b=>b.id===focusId);i=(i+(e.shiftKey?-1:1)+buttons.length)%buttons.length;focusId=buttons[i].id;canvas.setAttribute('aria-label',buttons[i].label);return}
  if((e.code==='Enter'||e.code==='Space'&&g.mode!=='playing')&&focusId){const b=buttons.find(b=>b.id===focusId);if(b){e.preventDefault();b.action();refresh();return}}
+ if(inStory&&g.mode==='menu'&&(e.code==='Enter'||e.code==='Space')){e.preventDefault();story.advance();refresh();return}
  if(supported.has(e.code)&&g.mode!=='menu'){e.preventDefault();g.press(e.code);refresh()}
 });
 window.addEventListener('keyup',e=>{if(supported.has(e.code)&&g.mode!=='menu'){e.preventDefault();g.releaseKey(e.code)}});
@@ -464,6 +476,6 @@ function frame(now){
  while(g.events.length){const e=g.events.shift();beep(e.type,e)}
  refresh();requestAnimationFrame(frame)
 }
-window.getGameState=()=>({...g.snapshot(),forcedLandscape,ui:{...layout,chosenTeam,difficulty,tutorialSeen,buttons:buttons.map(({action,...b})=>b)}});
+window.getGameState=()=>({...g.snapshot(),forcedLandscape,story:inStory?story.snapshot():null,ui:{...layout,chosenTeam,difficulty,tutorialSeen,buttons:buttons.map(({action,...b})=>b)}});
 refresh();requestAnimationFrame(frame);
 })();

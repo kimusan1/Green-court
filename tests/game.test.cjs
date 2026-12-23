@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const {DodgeGame,TEAM,ROLES,FIELD,BOUNDS,project}=require('../game.js');
+const {DodgeGame,TEAM,LEAGUE,CLUB,ROLES,FIELD,BOUNDS,project}=require('../game.js');
 function rng(seed=23){return()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}}
 let g;
 function setup(team=0,rival=1,level='normal'){g=new DodgeGame({random:rng(),level});g.start(team,rival,level);g.countdown=0;return g}
@@ -7,9 +7,9 @@ function steps(seconds){for(let i=0;i<Math.round(seconds*120);i++)g.update(1/120
 function test(name,fn){fn();console.log('PASS',name)}
 function hold(id){let p=g.byId(id);g.choose(id);g.pick(p);return p}
 function pos(p,x,y){p.x=x;p.y=y;p.px=x;p.py=y;p.vx=p.vy=0}
-test('six unique cat teams and eight unique role skills',()=>{assert.equal(TEAM.length,6);assert.equal(new Set(TEAM.map(x=>x.breed)).size,6);assert.equal(ROLES.length,8);assert.equal(new Set(ROLES.map(x=>x.kind)).size,8)});
+test('six unique cat teams and eight unique role skills',()=>{assert.equal(LEAGUE,6);assert.equal(TEAM.length,7);assert.equal(new Set(TEAM.map(x=>x.breed)).size,7);assert.equal(ROLES.length,8);assert.equal(new Set(ROLES.map(x=>x.kind)).size,8)});
 test('joined center line and three opposing perimeter lanes only',()=>{setup();assert.equal(FIELD[0].r,FIELD[1].l);assert.equal(g.players.length,16);for(let s=0;s<2;s++){assert.equal(g.live(s).length,5);let out=g.players.filter(p=>p.side===s&&p.outer),o=FIELD[1-s];assert.equal(out.length,3);assert.ok(out.find(p=>p.role===5).y<o.t);assert.ok(s===0?out.find(p=>p.role===6).x>o.r:out.find(p=>p.role===6).x<o.l);assert.ok(out.find(p=>p.role===7).y>o.b);assert.ok(!out.some(p=>p.bounds.axis==='y'&&Math.abs(p.x-400)<50))}});
-test('team selection and distinct rival',()=>{g=new DodgeGame({random:rng()});for(let t=0;t<TEAM.length;t++){g.start(t);assert.equal(g.team,t);assert.notEqual(g.rival,t)}});
+test('team selection and distinct rival',()=>{g=new DodgeGame({random:rng()});for(let t=0;t<TEAM.length;t++)for(let i=0;i<9;i++){g.start(t);assert.equal(g.team,t);assert.notEqual(g.rival,t);assert.ok(g.rival<LEAGUE)}});
 test('movement acceleration and deceleration',()=>{setup();g.ball.lock=999;let p=g.active,x=p.x;g.press('ArrowRight');steps(.0167);assert.ok(p.vx>0&&p.vx<116);steps(.25);assert.ok(p.x>x+10);g.releaseKey('ArrowRight');let vx=p.vx;steps(.05);assert.ok(p.vx<vx&&p.vx>0);steps(.5);assert.ok(Math.abs(p.vx)<1.5)});
 test('ball carrier moves while charging then throws in direction',()=>{setup();let p=hold(0);pos(p,200,220);let x=p.x;g.press('ArrowRight');g.press('Space');steps(.6);assert.ok(p.x>x+35);assert.ok(g.charge>.85);g.releaseKey('Space');assert.equal(g.ball.state,'shot');assert.ok(g.ball.vx>480);assert.equal(g.ball.holder,null);g.releaseKey('ArrowRight')});
 test('directional pass to exterior ally and control transfer',()=>{setup();let p=hold(1),q=g.byId(5);pos(p,320,125);pos(q,450,83);g.aim(q.x,q.y);assert.ok(g.pass(p));assert.equal(g.ball.target,q.id);steps(.6);assert.equal(g.ball.holder,q.id);assert.equal(g.selected,q.id);assert.equal(g.stats.passes,1)});
@@ -167,5 +167,13 @@ test('throws, passes and outs say which cat should meow',()=>{
   setup();let p=hold(3);g.events=[];g.attack(p,.5,null,false);let e=g.events.find(e=>e.type==='throw');assert.equal(e.side,0);assert.equal(e.role,3);
   setup();p=hold(1);g.events=[];g.pass(p);assert.equal(g.events.find(e=>e.type==='pass').role,1);
   g.out(g.byId(104));e=g.events.find(e=>e.type==='hit');assert.equal(e.side,1);assert.equal(e.role,4)
+});
+test('story training helps the hero most, teammates partly, and rivals never',()=>{
+  const story=v=>({hero:1,power:v,speed:v,hand:v,grit:v,team:v}),shot=v=>{setup(CLUB,0,'story1');if(v!==null)g.story=story(v);const p=hold(1);p.gauge=0;g.attack(p,.5,0,false);return g.ball.vx};
+  assert.ok(shot(1)>shot(null)&&shot(null)>shot(0));
+  const run=v=>{setup(CLUB,0,'story1');g.story=story(v);g.ball.lock=999;const p=g.active,x=p.x;g.press('ArrowLeft');steps(.6);return x-p.x};assert.ok(run(1)>run(0)+10);
+  setup(CLUB,0,'story1');g.story=story(1);assert.ok(g.catchTime(g.byId(1))>g.catchTime(g.byId(2))&&g.catchTime(g.byId(2))>.32);assert.equal(g.catchTime(g.byId(101)),.32);
+  const strike=()=>{const p=g.byId(1),b=g.ball;Object.assign(b,{state:'shot',owner:1,shooter:101,holder:null,x:p.x+40,y:p.y,vx:-400,vy:0,ttl:2,radius:12,hitIds:[],skill:false,kind:null,pierce:0,bounce:0});p.cooldown=0;p.dash=0;steps(.12)};
+  g.random=()=>.5;strike();assert.ok(g.byId(1).alive,'grit saves the hero once');strike();assert.ok(!g.byId(1).alive,'but only once per round')
 });
 console.log('All engine checks passed.');

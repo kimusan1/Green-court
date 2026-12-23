@@ -17,7 +17,7 @@ canvas{display:block;position:fixed;top:0;left:0;width:100%;height:100%;outline:
 <canvas id="game" tabindex="0" aria-label="GREEN COURT 냥볼 리그. Tab 키로 메뉴를 이동하고 Enter로 선택하세요.">Canvas를 지원하는 브라우저가 필요합니다.</canvas>
 <script>
 'use strict';
-/* GREEN COURT v3.7 — original pixel cat dodgeball, no external assets. */
+/* GREEN COURT v4.0 — original pixel cat dodgeball, no external assets. */
 const W=800,H=450,PORTRAIT_PAD=10;
 const viewPoint=(x,y,portrait)=>portrait?{x:H-y,y:x+PORTRAIT_PAD}:{x,y};
 const worldPoint=(x,y,portrait)=>portrait?{x:y-PORTRAIT_PAD,y:H-x}:{x,y};
@@ -49,8 +49,23 @@ const TEAM=[
   {name:'비연',role:'상단 외야',skill:'별무리 암기',desc:'넓은 타격 범위의 빛나는 슛',kind:'star'},
   {name:'태풍',role:'측면 외야',skill:'용오름',desc:'주변 상대를 끌어당기는 슛',kind:'tornado'},
   {name:'청명',role:'하단 외야',skill:'기 나누기',desc:'팀원 스킬 게이지 충전',kind:'relay'}
- ]}
+ ]},
+ // Story mode only: the neighbourhood club. The hero (role 1) gets its name and skill from the save.
+ {name:'솔방울 클럽',en:'PINECONE CLUB',breed:'골목 고양이',element:'우정',description:'골목에서 자란 동네 팀',color:'#5f8f4e',light:'#f3e7bd',shade:'#3b5a35',fur:'#c9b79c',furLight:'#f7efdf',furDark:'#7d6a55',mark:'#8f7a61',effect:'#ffd977',bonus:'골목 우정',roles:[
+  {name:'토리',role:'단짝',skill:'힘내자 냥',desc:'팀 전체의 게이지 충전',kind:'rally'},
+  {name:'콩이',role:'주인공',skill:'꾹꾹이 슛',desc:'힘을 꾹꾹 눌러 담은 슛',kind:'power'},
+  {name:'솔이',role:'우체부',skill:'빠른 배달',desc:'5초간 이동속도 증가',kind:'speed'},
+  {name:'두루',role:'쌀집 막내',skill:'쌀가마 방패',desc:'동료까지 막는 대형 방패',kind:'shield'},
+  {name:'깨비',role:'동네 꼬마',skill:'장난 커브',desc:'상대를 향해 휘어지는 공',kind:'curve'},
+  {name:'방울',role:'문방구 주인',skill:'반짝이 볼',desc:'넓은 타격 범위의 빛나는 슛',kind:'star'},
+  {name:'어묵 사장님',role:'단골 가게',skill:'꼬치 관통',desc:'한 번 관통하고 벽에서 반사',kind:'pierce'},
+  {name:'구름 관장',role:'관장',skill:'호루라기',desc:'팀원 스킬 게이지 충전',kind:'relay'}
+ ],coats:{
+  0:{fur:'#eeb069',furLight:'#ffe1ad',furDark:'#b96e42'},2:{fur:'#8d8478',furLight:'#d8d0c2',furDark:'#5b5349'},3:{fur:'#f3ead9',furLight:'#fffaf0',furDark:'#c9b594'},
+  4:{fur:'#4a4e5c',furLight:'#f1ebe0',furDark:'#30343f'},5:{fur:'#d99a78',furLight:'#fbe3d2',furDark:'#9a5f45'},6:{fur:'#a5673f',furLight:'#f3d3ae',furDark:'#6d4028'},7:{fur:'#c3ccd6',furLight:'#f6f9fb',furDark:'#8a97a6'}}}
 ];
+const LEAGUE=6,CLUB=6; // selectable teams, and the story team after them
+for(const [role,coat] of Object.entries(TEAM[CLUB].coats))TEAM[CLUB].coats[role]={...TEAM[CLUB],...coat};
 const ROLES=[
  {name:'모모',role:'주장',skill:'응원 파동',desc:'팀 전체의 게이지 충전',kind:'rally'},
  {name:'치치',role:'공격수',skill:'혜성 슛',desc:'강력한 고속 슛',kind:'power'},
@@ -68,7 +83,9 @@ const SUPPORT=new Set(['speed','shield','rally','relay','guard','roar']);
 /* Opposing AI per difficulty: run speed, seconds holding the ball, aim error in radians,
    the chance to react to an incoming throw, the chance to spend a full gauge on a throw,
    and how many times per second it considers a support skill while one would help. */
-const LEVELS={easy:{speed:54,hold:2.7,error:.55,react:.07,special:.3,support:.12},normal:{speed:80,hold:1.4,error:.24,react:.32,special:1,support:.7},hard:{speed:104,hold:.8,error:.08,react:.62,special:1,support:2.5}};
+const LEVELS={easy:{speed:54,hold:2.7,error:.55,react:.07,special:.3,support:.12},normal:{speed:80,hold:1.4,error:.24,react:.32,special:1,support:.7},hard:{speed:104,hold:.8,error:.08,react:.62,special:1,support:2.5},
+ story1:{speed:50,hold:2.8,error:.6,react:.06,special:.2,support:.08},story2:{speed:60,hold:2.4,error:.48,react:.12,special:.5,support:.2},story3:{speed:68,hold:2.1,error:.4,react:.22,special:.6,support:.3},
+ story4:{speed:74,hold:1.8,error:.32,react:.27,special:.8,support:.45},story5:{speed:82,hold:1.5,error:.24,react:.34,special:1,support:.7}};
 // Loose balls: AI chase multiplier, pickup reach, and when a stuck or ignored ball starts to roll.
 const LOOSE={chase:1.6,reach:29,rescue:.4,roll:2.2,rescueSpeed:150,rollSpeed:150,outerRun:165};
 const WALL={half:80,gap:30,life:6,hp:3};
@@ -96,12 +113,16 @@ class DodgeGame {
  constructor(opts={}){
    this.random=opts.random||Math.random;this.infieldCount=opts.infieldCount||5;
    this.level=opts.level||'normal';this.team=0;this.rival=1;this.round=1;this.score=[0,0];
-   this.mode='menu';this.training=null;this.players=[];this.selected=1;this.keys=new Set();this.ball=makeBall();this.events=[];this.particles=[];this.floaters=[];
+   this.mode='menu';this.training=null;this.story=null;this.players=[];this.selected=1;this.keys=new Set();this.ball=makeBall();this.events=[];this.particles=[];this.floaters=[];
    this.clock=0;this.remaining=90;this.countdown=0;this.charge=0;this.charging=false;this.flash=0;this.shake=0;this.stats={hits:0,catches:0,passes:0,skills:0};this.roundReason='';
    this.initRound();this.mode='menu';
  }
  get active(){return this.players.find(p=>p.id===this.selected&&p.alive)||null}
  byId(id){return this.players.find(p=>p.id===id)}
+ /* Story training, 0 to 1 per stat, for our side: shot speed, run speed, catch timing and grit.
+    The hero gets all of it, and teammates who train alongside get part. */
+ trained(p,stat){return this.story&&p.side===0?this.story[stat]*(p.role===this.story.hero?1:.65):null}
+ catchTime(p){const hand=this.trained(p,'hand');return hand===null?.32:.29+.22*hand}
  opponents(p){return this.players.filter(q=>q.side!==p.side&&q.alive&&!q.outer)}
  allies(p){return this.players.filter(q=>q.side===p.side&&q.alive&&q.id!==p.id)}
  live(side){return this.players.filter(p=>p.side===side&&!p.outer&&p.alive)}
@@ -124,7 +145,7 @@ class DodgeGame {
      }
    }
  }
- start(team=this.team,rival=null,level=this.level){this.team=clamp(team,0,TEAM.length-1);this.rival=rival!==null&&rival!==this.team?clamp(rival,0,TEAM.length-1):randomChoice([...TEAM.keys()].filter(t=>t!==this.team),this.random);this.level=level;this.score=[0,0];this.round=1;this.stats={hits:0,catches:0,passes:0,skills:0};this.initRound();this.mode='playing';this.emit('start')}
+ start(team=this.team,rival=null,level=this.level){this.team=clamp(team,0,TEAM.length-1);this.rival=rival!==null&&rival!==this.team?clamp(rival,0,TEAM.length-1):randomChoice([...TEAM.keys()].filter(t=>t<LEAGUE&&t!==this.team),this.random);this.level=level;this.score=[0,0];this.round=1;this.stats={hits:0,catches:0,passes:0,skills:0};this.initRound();this.mode='playing';this.emit('start')}
  nextRound(){if(this.mode!=='roundend')return;this.round++;this.initRound();this.mode='playing';this.emit('start')}
  pause(){if(this.mode==='playing'){this.clearInput();this.mode='paused';this.emit('pause')}else if(this.mode==='paused'){this.mode='playing';this.clearInput();this.emit('resume')}}
  lobby(){this.clearInput();this.training=null;this.mode='menu';this.emit('menu')}
@@ -146,7 +167,7 @@ class DodgeGame {
    const holding=this.ball.holder===p.id;
    if(key==='Space'){
      if(holding){this.charging=true;this.charge=0}
-     else if(p.cooldown<=0){p.catchWindow=.32;p.cooldown=1}
+     else if(p.cooldown<=0){p.catchWindow=this.catchTime(p);p.cooldown=1}
    }
    if(key==='KeyX')holding?this.pass(p):this.switchPlayer();
    if(key==='KeyZ')this.dodge(p);
@@ -261,6 +282,7 @@ class DodgeGame {
      if(team.element==='불꽃')speed*=1.12;
      if(team.element==='투지')speed*=1+.07*(this.infieldCount-this.live(p.side).length);
    }else this.gain(p,passTarget?13:9);
+   if(!passTarget&&this.trained(p,'power')!==null)speed*=.95+.35*this.trained(p,'power');
    b.state=passTarget?'pass':'shot';b.holder=null;b.owner=p.side;b.shooter=p.id;b.x=p.x+nx*13;b.y=p.y+ny*13;b.prevX=b.x;b.prevY=b.y;b.vx=nx*speed;b.vy=ny*speed;b.trail=[];p.dir=Math.atan2(ny,nx);p.hold=0;p.wind=.22;
    this.charging=false;this.charge=0;this.burst(b.x,b.y-8,skill?team.effect:'#ffe8a6',passTarget?5:10);this.emit(passTarget?'pass':'throw',{side:p.side,role:p.role});
    if(p.side===1&&!passTarget)this.defend();
@@ -357,7 +379,7 @@ class DodgeGame {
      dx=center+26*Math.cos(phase)-p.x;
      dy=p.homeY+23*Math.sin(phase)-p.y;
    }
-   const skill=LEVELS[this.level]||LEVELS.normal;let speed=p.side===0?90:skill.speed;
+   const skill=LEVELS[this.level]||LEVELS.normal;let speed=p.side===0?90*(1+.35*(this.trained(p,'speed')||0)):skill.speed;
    if(hold){
      const enemy=this.opponents(p).sort((a,b)=>dist(p,a)-dist(p,b))[0];if(!enemy){this.steer(p,0,0,0,dt);return}
      p.hold+=dt;p.dir=Math.atan2(enemy.y-p.y,enemy.x-p.x);
@@ -381,7 +403,7 @@ class DodgeGame {
    if(b.state==='shot'&&b.owner!==p.side&&p.cooldown<=0&&p.catchWindow<=0){
      const bx=b.x-p.x,by=b.y-p.y,vel=len(b.vx,b.vy),ahead=-(bx*b.vx+by*b.vy)/(vel*vel||1),near=len(bx+b.vx*ahead,by+b.vy*ahead);
      if(ahead>0&&ahead<.22&&near<26&&dist(p,b)<120){
-       let chance=p.side===0?.45:skill.react;p.cooldown=.85;
+       let chance=p.side===0?(this.story?.25+.3*this.story.team+.4*this.trained(p,'hand'):.45):skill.react*(1-.7*(this.trained(this.byId(b.shooter)||p,'power')||0));p.cooldown=.85;
        if(this.random()<chance){if(this.random()<.45||p.outer){p.catchWindow=.30}else{let [nx,ny]=norm(-b.vy,b.vx);if((p.y-b.y)*ny+(p.x-b.x)*nx<0){nx=-nx;ny=-ny}p.dash=.16;p.dashX=nx;p.dashY=ny}}
      }
    }
@@ -419,7 +441,7 @@ class DodgeGame {
        this.aimPointer=null
      }
      else if(holding&&this.aimPointer)p.dir=Math.atan2(this.aimPointer.y-p.y,this.aimPointer.x-p.x);
-     let speed=(holding?91:p.outer&&this.ball.state==='loose'?LOOSE.outerRun:116)*(p.boost>0?1.42:1)*(p.slow>0?.58:1);
+     let speed=(holding?91:p.outer&&this.ball.state==='loose'?LOOSE.outerRun:116)*(p.boost>0?1.42:1)*(p.slow>0?.58:1)*(this.trained(p,'speed')===null?1:.94+.35*this.trained(p,'speed'));
      this.steer(p,dx,dy,speed,dt);
    }
    // Gentle separation only for players sharing a court or lane. Preserve all legal positions.
@@ -492,6 +514,8 @@ class DodgeGame {
      if(b.state!=='shot')continue;
      if(this.training){this.burst(p.x,p.y-10,'#fff0b0',12);this.drop(p.x,p.y);return}
      if(p.shield>0){p.shield=0;this.burst(p.x,p.y-12,'#e6ffa9',16);this.float(p.x,p.y-34,'BLOCK!','#e6f6a2');this.emit('block');this.drop(p.x,p.y+12);return}
+     // Grit: a trained cat may shrug off one hit per round.
+     if(this.trained(p,'grit')!==null&&!p.braced&&this.random()<this.trained(p,'grit')){p.braced=true;this.burst(p.x,p.y-12,'#ffe0a8',18);this.float(p.x,p.y-34,'버텼다!','#ffe9a8');this.emit('block');this.drop(p.x,p.y+12);return}
      const shooter=this.byId(b.shooter);if(shooter)this.gain(shooter,24);
      if(b.skill&&b.element==='얼음'){for(const q of this.players)if(q.side===p.side&&q.alive&&dist(q,p)<72)q.slow=2.7;this.burst(p.x,p.y-18,'#b6e8ff',20)}
      if(b.skill){this.addFx('impact',p.x,p.y-14,.55,{color:b.kind==='wave'?'#6fd0f5':this.teamInfo(shooter||p).effect,r:62});this.addFx('ring',p.x,p.y,.6,{color:'#fff4cf',r:88});if(b.element==='내공')this.gain(shooter,30)}
@@ -556,6 +580,7 @@ function poly(c,points,col){c.fillStyle=col;c.beginPath();points.forEach(([x,y],
 function ellipse(c,x,y,rx,ry,col,stroke=null,lw=1){c.beginPath();c.ellipse(Math.round(x),Math.round(y),rx,ry,0,0,Math.PI*2);if(col){c.fillStyle=col;c.fill()}if(stroke){c.strokeStyle=stroke;c.lineWidth=lw;c.stroke()}}
 function label(c,t,x,y,col='#fff0bb',size=10,outline='#263b3d',align='center'){c.textAlign=align;c.font='bold '+size+'px monospace';c.lineJoin='round';c.lineWidth=2.7;c.strokeStyle=outline;c.strokeText(t,Math.round(x),Math.round(y));c.fillStyle=col;c.fillText(t,Math.round(x),Math.round(y))}
 function catSprite(c,x,y,team,role=0,dir=0,walk=0,moving=false,scale=1,state={}){
+ team=team.coats?.[role]||team;
  const outline='#303b43',dark=team.furDark,fur=team.fur,hi=team.furLight,front=Math.sin(dir)>.58,back=Math.sin(dir)<-.62,side=Math.cos(dir)>=0?1:-1,bob=moving?Math.round(Math.abs(Math.sin(walk*2))*2):0,step=moving?Math.round(Math.sin(walk*1.8)*2):0;
  c.save();c.translate(Math.round(x),Math.round(y-bob));c.scale(scale,scale);
  // Tail, shaded and animated separately from the body.
@@ -810,11 +835,380 @@ class Renderer{
    if(b.state==='loose'){ellipse(c,x,groundY+2,10+Math.sin(g.clock*4)*2,6,null,'#fff1b5',1)}
  }
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={DodgeGame,TEAM,ROLES,roleInfo,FIELD,BOUNDS,roleBounds,project,segmentDistance,viewPoint,worldPoint};
+if(typeof module!=='undefined'&&module.exports)module.exports={DodgeGame,TEAM,LEAGUE,CLUB,ROLES,roleInfo,FIELD,BOUNDS,roleBounds,project,segmentDistance,viewPoint,worldPoint};
 </script>
 <script>
 'use strict';
-/* GREEN COURT v3.7: Canvas scene graph, hit regions and touch coordinate transforms.
+/* GREEN COURT story mode, "골목냥 성장기": an original raising game about a stray cat.
+   Pure rules and script only. ui.js draws it, and the whole state is one JSON object. */
+const STORY_WEEKS=20,STORY_CHAPTER=4;
+const STORY_STATS={power:'힘',speed:'발',hand:'손',grit:'근성'};
+const STORY_LABELS={...STORY_STATS,energy:'체력',mood:'기분',coin:'멸치',fame:'인기',bond:'우정'};
+const STORY_NAMES=['콩이','두부','호두','자두','밤톨','만두'];
+const STORY_CAST={hero:{team:6,role:1},gu:{name:'구름 관장',team:6,role:7},tori:{name:'토리',team:6,role:0},raon:{name:'라온',team:1,role:0},boss:{name:'어묵 사장님',team:6,role:6}};
+const STORY_ACTIONS=[
+ {id:'wall',name:'벽 맞히기',stat:'power',energy:-18,mood:-4,bg:'gym',text:'담벼락에 공을 백 번 던졌다. 벽이 먼저 사과했다.'},
+ {id:'run',name:'골목 달리기',stat:'speed',energy:-18,mood:-4,bg:'alley',text:'배달 자전거와 나란히 달렸다. 막판엔 앞질렀다.'},
+ {id:'catch',name:'공 받기',stat:'hand',energy:-18,mood:-4,bg:'gym',text:'관장님이 던진 공을 받고 또 받았다. 발바닥이 얼얼하다.'},
+ {id:'rain',name:'타이어 끌기',stat:'grit',energy:-20,mood:-5,bg:'roof',text:'타이어를 끌고 옥상을 돌았다. 비둘기들이 박수를 쳤다.'},
+ {id:'fish',name:'어묵 가게 알바',stat:'power',small:true,energy:-16,mood:-5,coin:14,bg:'market',text:'반죽을 치대고 솥을 날랐다. 먹은 어묵은 비밀이다.'},
+ {id:'post',name:'전단지 알바',stat:'speed',small:true,energy:-16,mood:-5,coin:14,bg:'alley',text:'온 동네 우편함을 돌았다. 개가 있는 집은 특히 빨리.'},
+ {id:'nap',name:'햇볕 낮잠',energy:46,mood:8,bg:'roof',text:'따끈한 옥상에서 몸을 동그랗게 말았다. 완벽한 하루.'},
+ {id:'play',name:'토리와 놀기',energy:-8,mood:20,bond:9,bg:'alley',text:'토리와 종이 상자를 두고 다퉜다. 결국 둘이 들어갔다.'},
+ {id:'show',name:'시장 공연',energy:-14,mood:4,fame:8,coin:4,bg:'market',text:'꼬리로 공을 돌리자 장바구니들이 멈춰 섰다.'}
+];
+const STORY_ITEMS=[
+ {id:'soup',name:'보양 어묵탕',cost:12,text:'체력 +40',fx:{energy:40}},
+ {id:'yarn',name:'새 털실 뭉치',cost:10,text:'기분 +35',fx:{mood:35}},
+ {id:'band',name:'모래 손목띠',cost:34,once:true,text:'힘 +9',fx:{power:9}},
+ {id:'shoes',name:'구름 밑창 신발',cost:34,once:true,text:'발 +9',fx:{speed:9}},
+ {id:'glove',name:'쫀득 장갑',cost:34,once:true,text:'손 +9',fx:{hand:9}}
+];
+const STORY_MATCHES=[
+ {team:0,level:'story1',need:21,name:'골목 대항전',bg:'alley'},
+ {team:3,level:'story2',need:31,name:'시장배 친선전',bg:'market'},
+ {team:2,level:'story3',need:40,name:'그린 코트컵 예선',bg:'court'},
+ {team:4,level:'story4',need:49,name:'그린 코트컵 준결승',bg:'court'},
+ {team:1,level:'story5',need:57,name:'그린 코트컵 결승',bg:'night'}
+];
+const STORY_CHAPTERS=['담벼락을 부순 고양이','새하얀 운동복','비법 공책','옥상의 밤','마지막 네 주'];
+const STORY_SCENES={
+ prologue:{bg:'alley',lines:[
+  ['','소나기가 막 그친 저녁. 어묵 가게 뒷골목.'],
+  ['hero','오늘 저녁 메뉴는… 빗물 한 접시. 어제랑 똑같네.'],
+  ['','그때 낡은 공 하나가 데굴데굴 굴러와 발끝에 멈췄다.'],
+  ['hero','에잇, 저리 가!'],
+  ['','쾅! 공은 담벼락에 고양이만 한 구멍을 냈다.'],
+  ['gu','허허. 그 담벼락, 내 건데.'],
+  ['hero','…도망가도 돼요?'],
+  ['gu','그 팔 힘으로 도망은 아깝지. 솔방울 체육관에서 피구 한번 해 볼래?'],
+  ['gu','사실 곧 문을 닫을 판이야. 20주 뒤 그린 코트컵에서 우승 못 하면 주차장이 된단다.'],
+  ['hero','밥은 줘요?'],
+  ['gu','어묵탕 무제한.'],
+  ['hero','오늘부터 제 집이네요. 잘 부탁드려요!']]},
+ pre1:{bg:'gym',lines:[['tori','야, 새로 온 애! 난 토리. 이 체육관 유일한 선수였어. 어제까지는.'],['gu','첫 시합이다. 상대는 옆 골목의 치즈 플레어. 불같은 녀석들이지.'],['hero','규칙은 알아요. 맞히고, 안 맞기!'],['tori','…그 정도면 다 안 거야. 근데 우리 둘뿐인데?'],['boss','둘은 무슨! 시장 식구들 다 데려왔다. 앞치마만 벗으면 선수야!']]},
+ win1:{bg:'alley',lines:[['tori','이겼다! 우리 체육관 3년 만의 승리야!'],['boss','어이, 솔방울! 오늘 어묵은 내가 쏜다!'],['hero','이 맛에 피구 하는구나. 아, 어묵 말고요.']]},
+ lose1:{bg:'alley',lines:[['hero','담벼락은 안 피하던데… 고양이는 피하네요.'],['gu','허허, 좋은 걸 배웠구나. 지는 법을 알면 이기는 법도 보인단다.'],['tori','내일 또 하자. 나도 오늘 엄청 못했어.']]},
+ ch2:{bg:'market',lines:[['','며칠 뒤, 시장 한복판. 새하얀 운동복의 고양이가 길을 막아섰다.'],['raon','네가 담벼락을 부쉈다는 길고양이? 난 라온. 블루 프로스트의 주장이야.'],['raon','체육관 자리에 생길 주차장, 우리 구단 버스가 쓸 거래. 미리 고맙다고 하려고.'],['hero','버스 자리는 다른 데 알아봐. 거긴 내 밥그릇 자리거든.'],['raon','재밌네. 결승까지 올라오면 상대해 줄게.']]},
+ pre2:{bg:'market',lines:[['boss','시장배 우승 상품은 멸치 한 상자! 상대는 삼색 클로버야.'],['tori','걔네 응원이 진짜 무서워. 지고 있어도 점점 세져.'],['hero','그럼 우리도 크게 떠들자. 그건 자신 있어.']]},
+ win2:{bg:'market',lines:[['boss','멸치 상자 나가신다! 솔방울 만세!'],['','시장 사람들이 체육관 간판의 먼지를 닦아 주었다.'],['gu','간판이 이렇게 반짝인 게 얼마 만인지…']]},
+ lose2:{bg:'market',lines:[['tori','졌는데 왜 다들 박수를 쳐?'],['boss','끝까지 안 도망갔잖아. 그거면 단골 자격 있지.'],['hero','다음엔 멸치로 받을게요, 박수.']]},
+ ch3:{bg:'gym',lines:[['gu','이제 너만의 스킬을 익힐 때다. 내 젊을 적 공책을 보여 주마.'],['hero','관장님, 여기 어묵 국물 자국밖에 없는데요.'],['gu','…그 사이사이를 잘 읽어 보거라.']]},
+ pre3:{bg:'court',lines:[['','드디어 그린 코트컵 예선. 관중석이 산처럼 높다.'],['tori','나 다리가 떨려. 너는?'],['hero','꼬리까지 떨려. 그러니까 더 빨라 보일 거야.'],['gu','상대는 턱시도 볼트. 스킬이 번개처럼 차오르니 서둘러라.']]},
+ win3:{bg:'court',lines:[['','전광판에 처음으로 "솔방울 클럽"이 떴다.'],['raon','…진짜 올라왔네.'],['hero','버스 자리 알아봤어?']]},
+ lose3:{bg:'court',lines:[['','아쉬운 패배. 그런데 상대 팀의 등록 서류가 비에 젖어 버렸다.'],['gu','대회 측에서 추가 진출권을 준다는구나. 서류를 비닐에 넣은 보람이 있어!'],['hero','근성 말고 비닐로 올라가다니…']]},
+ ch4:{bg:'night',lines:[['','늦은 밤 옥상. 라온이 혼자 벽에 공을 던지고 있다.'],['raon','…왜 왔어. 구경났어?'],['hero','아니. 나도 잠이 안 와서. 같이 던질래?'],['raon','우리 팀은 지면 안 돼. 이기는 게 당연하대. 재밌었던 게 언젠지 모르겠어.'],['hero','그럼 지금 재밌게 하면 되지. 자, 받아!']]},
+ pre4:{bg:'court',lines:[['gu','준결승 상대는 벵갈 스피릿. 쓰러질수록 강해지는 팀이다.'],['tori','우리랑 비슷하네. 우린 배고플수록 강해지잖아.'],['hero','그럼 오늘 아침은 굶을걸!'],['tori','세 그릇 먹었으면서.']]},
+ win4:{bg:'court',lines:[['tori','결승이야! 우리가 결승이라고!'],['','체육관 앞에 응원 현수막이 걸렸다. 글자는 반쯤 틀렸다.'],['gu','솔방울이 이렇게 멀리 굴러올 줄이야.']]},
+ lose4:{bg:'court',lines:[['','준결승 패배. 하지만 상대 주장이 다가와 손을 내밀었다.'],['','벵갈 스피릿은 부상 선수가 많아 결승 자리를 솔방울에 넘기기로 했다.'],['hero','이 마음까지 들고 올라갈게요. 꼭.']]},
+ ch5:{bg:'gym',lines:[['gu','마지막 네 주다. 이기든 지든, 나는 이미 충분히 행복했단다.'],['hero','그런 말은 우승하고 하세요. 무서우니까.'],['tori','나 요즘 꿈에서도 공 던져. 이불이 다 찢어졌어.']]},
+ pre5:{bg:'night',lines:[['','결승전 밤. 조명이 켜지고, 온 동네가 관중석에 앉았다.'],['raon','약속대로 상대해 줄게. 봐주지 않아.'],['hero','나도. 끝나면 어묵 먹으러 가자.'],['raon','…지는 쪽이 사는 거다.'],['gu','자, 골목에서 하던 대로. 던지고, 받고, 웃어라!']]},
+ win5:{bg:'night',lines:[['','마지막 공이 코트에 떨어지고, 잠깐 아무 소리도 나지 않았다.'],['tori','…우리가 이긴 거야? 이긴 거지?!'],['raon','하하! 졌다. 이렇게 재밌게 진 건 처음이야.']]},
+ lose5:{bg:'night',lines:[['','한 끗 차이의 패배. 그런데 관중석이 모두 일어섰다.'],['raon','네 마지막 공, 아직도 손이 저려. 어묵은 내가 살게.'],['hero','곱빼기로 부탁해.']]}
+};
+const STORY_EVENTS=[
+ {id:'box',bg:'alley',who:'tori',text:'골목에 커다란 냉장고 상자가 버려져 있다. 토리의 눈이 반짝인다.',choices:[['비밀 기지를 만든다',{bond:8,mood:8,energy:-6},'기지 이름은 "솔방울 2호점"으로 정했다.'],['과녁으로 쓴다',{power:5,mood:-2},'구멍이 숭숭. 바람이 잘 통하는 과녁이 됐다.']]},
+ {id:'rain',bg:'gym',who:'gu',text:'체육관 천장에서 물이 샌다. 관장님이 냄비를 들고 뛰어다닌다.',choices:[['지붕에 올라가 고친다',{grit:6,energy:-14},'망치질보다 미끄러지기를 더 많이 했다.'],['물방울 피하기 훈련',{speed:5,energy:-8},'한 방울도 안 맞을 때까지 뛰었다. 거의 성공했다.']]},
+ {id:'kid',bg:'market',who:'',text:'꼬마 고양이가 다가와 공책을 내민다. "사인해 주세요!"',choices:[['정성껏 발도장을 찍는다',{fame:8,mood:8},'꼬마는 공책을 안고 깡충깡충 뛰어갔다.'],['피구를 가르쳐 준다',{hand:5,fame:4,energy:-8},'가르치다 보니 내 자세가 더 좋아졌다.']]},
+ {id:'fishy',bg:'market',who:'boss',text:'"이 어묵 신메뉴 좀 먹어 봐. 매운맛 100배야."',choices:[['단숨에 삼킨다',{grit:7,energy:-10},'눈물이 났지만 울지는 않았다. 조금만 울었다.'],['정중히 사양한다',{mood:4},'사장님도 사실 아직 못 먹어 봤다고 한다.']]},
+ {id:'coin',bg:'alley',who:'',text:'길에서 묵직한 멸치 주머니를 주웠다. 이름표에는 "어묵 가게".',choices:[['바로 돌려준다',{fame:6,bond:4,coin:6},'사장님이 사례로 멸치를 한 줌 쥐여 주었다.'],['한 마리만… 꺼낸다',{coin:10,mood:-10},'맛있는데 자꾸 뒤를 돌아보게 된다.']]},
+ {id:'raonball',bg:'roof',who:'raon',text:'"던지는 폼이 엉망이네. 한 번만 보여 줄 테니까 잘 봐."',choices:[['얌전히 배운다',{power:6,hand:3,energy:-8},'분하지만 공이 정말 곧게 날아갔다.'],['바로 승부를 건다',{speed:5,grit:4,energy:-12},'열 번 던져 다섯 번 피했다. 무승부라고 우겼다.']]},
+ {id:'cold',bg:'gym',who:'tori',text:'토리가 감기에 걸렸다. 훈련은 혼자 해야 할 것 같다.',choices:[['죽을 끓여 병문안',{bond:12,coin:-5},'죽은 탔지만 토리는 두 그릇을 먹었다.'],['토리 몫까지 훈련',{grit:6,power:3,energy:-14},'두 배로 뛰고 두 배로 뻗었다.']]},
+ {id:'radio',bg:'market',who:'',text:'동네 라디오에서 인터뷰를 하자고 한다.',choices:[['체육관 자랑을 한다',{fame:10,energy:-4},'"솔방울"을 서른두 번 말했다.'],['응원가를 부른다',{fame:5,mood:12},'음은 틀렸지만 마이크는 뜨거웠다.']]},
+ {id:'moon',bg:'night',who:'gu',text:'"나도 젊을 땐 결승 코트에 섰단다. 마지막 공을 놓쳤지."',choices:[['그 공, 제가 잡을게요',{hand:7,bond:4},'관장님은 한참 말없이 달을 보았다.'],['그날 이야기를 더 듣는다',{mood:10,grit:4},'이야기는 새벽까지 이어졌다. 공은 점점 커졌다.']]},
+ {id:'pigeon',bg:'roof',who:'',text:'옥상 비둘기들이 자리를 두고 피구 대결을 신청했다.',choices:[['정정당당하게 겨룬다',{hand:5,speed:3,energy:-10},'상대는 날 수 있었다. 억울하지만 좋은 훈련이었다.'],['빵 부스러기로 화해한다',{mood:8,coin:-3},'이제 옥상에 전용 응원단이 생겼다.']]},
+ {id:'sofa',bg:'gym',who:'gu',text:'누군가 체육관에 푹신한 소파를 기증했다.',choices:[['온종일 뒹군다',{energy:26,mood:8},'소파에 고양이 모양 자국이 남았다.'],['장애물로 쓴다',{speed:6,energy:-8},'소파를 넘고, 돌고, 결국 그 위에서 잤다.']]},
+ {id:'poster',bg:'alley',who:'tori',text:'"우리 응원 포스터 만들자! 모델은 당연히 너!"',choices:[['멋진 자세를 잡는다',{fame:9,mood:4},'열두 번째 사진에서야 눈을 떴다.'],['둘이 함께 찍는다',{bond:10,fame:3},'초점은 토리 꼬리에 맞았다. 그래도 마음에 든다.']]}
+];
+const STORY_SKILL={id:'skill',bg:'gym',who:'gu',text:'공책에는 세 가지 비법이 적혀 있다. 하나만 익힐 수 있다.',choices:[
+ ['소나기 파도',{skill:'wave'},'소나기 오던 그날처럼, 물결이 코트를 휩쓴다!'],
+ ['담벼락 부수기',{skill:'palm'},'커다란 발바닥이 공과 함께 날아간다!'],
+ ['배달 자전거 슛',{skill:'accel'},'날아갈수록 빨라진다. 개 있는 집 앞에서처럼!']]};
+const STORY_SKILLS={power:{name:'꾹꾹이 슛',desc:'힘을 꾹꾹 눌러 담은 슛'},wave:{name:'소나기 파도',desc:'상대를 밀어내는 넓은 파도'},palm:{name:'담벼락 부수기',desc:'아주 넓은 발바닥 슛'},accel:{name:'배달 자전거 슛',desc:'날아갈수록 빨라지는 슛'}};
+const STORY_ENDINGS=[
+ {id:'legend',name:'그린 코트의 전설',bg:'night',hint:'인기를 모아 우승하기',text:'체육관 앞에는 공을 던지는 동상이 섰다. 비둘기들이 가장 좋아하는 자리다. 이제 온 나라의 길고양이가 담벼락 앞에서 연습한다.'},
+ {id:'champion',name:'골목의 챔피언',bg:'gym',hint:'결승에서 이기기',text:'우승컵에는 매일 어묵탕이 담긴다. 주차장 계획은 사라졌고, 솔방울 체육관에는 오늘도 공 튀는 소리가 가득하다.'},
+ {id:'friends',name:'함께라서 솔방울',bg:'roof',hint:'져도 토리와 단짝 되기',text:'우승은 못 했지만 동네가 힘을 모아 체육관을 샀다. 문 앞에는 새 간판이 걸렸다. "솔방울 체육관, 주인은 우리 모두."'},
+ {id:'shop',name:'어묵 가게 2호점',bg:'market',hint:'져도 멸치를 많이 모으기',text:'모은 멸치로 가게를 열었다. 옆자리는 새 솔방울 체육관이다. 피구에서 이기면 어묵이 공짜라 줄이 끝이 없다.'},
+ {id:'star',name:'시장의 스타',bg:'market',hint:'져도 인기를 높이기',text:'공 돌리기 공연은 시장의 명물이 됐다. 공연 수익으로 체육관은 작은 극장 겸 피구장으로 다시 문을 열었다.'},
+ {id:'coach',name:'꼬마 관장',bg:'gym',hint:'져도 한 가지 재주 파기',text:'구름 관장님이 호루라기를 물려주었다. 골목 빈터에서 새 체육관이 시작된다. 첫 수업은 담벼락 안 부수기.'},
+ {id:'nap',name:'햇볕의 달인',bg:'roof',hint:'느긋하게 살아 보기',text:'피구는 취미로 남았다. 매일 가장 따뜻한 자리를 찾아내는 재주로 동네의 존경을 받는다. 어쩌면 이게 진짜 우승이다.'}
+];
+// Saved steps must point at something that still exists, or the screen would have nothing to draw.
+const storyStepOk=q=>q?.t==='scene'?!!STORY_SCENES[q.id]?.lines[q.line]:q?.t==='event'?q.id==='skill'||STORY_EVENTS.some(e=>e.id===q.id):q?.t==='match'?!!STORY_MATCHES[q.n]:q?.t==='ending'?STORY_ENDINGS.some(e=>e.id===q.id):q?.t==='report'&&!!q.delta&&!!q.title;
+const storyLimit=(v,a=0,b=100)=>Math.min(b,Math.max(a,v));
+class StoryGame{
+ constructor(random=Math.random){this.random=random;this.s=null}
+ start(name){
+  this.s={v:1,name,week:0,slot:0,power:16,speed:16,hand:16,grit:16,energy:85,mood:70,coin:10,fame:0,bond:10,skill:'power',items:[],seen:[],wins:[],queue:[{t:'scene',id:'prologue',line:0}]};return this.s
+ }
+ load(json){try{const s=JSON.parse(json);if(s?.v!==1||!STORY_NAMES.includes(s.name)||!Array.isArray(s.queue)||!Array.isArray(s.wins)||![...Object.keys(STORY_LABELS),'week','slot'].every(k=>Number.isFinite(s[k]))||!STORY_SKILLS[s.skill]||!s.queue.every(storyStepOk))return false;this.s=s;return true}catch{return false}}
+ get step(){return this.s.queue[0]||{t:'plan'}}
+ get chapter(){return Math.min(4,this.s.wins.length)}
+ get weeksLeft(){return STORY_CHAPTER-this.s.week%STORY_CHAPTER}
+ apply(fx){
+  const delta={};for(const [k,v] of Object.entries(fx)){if(k==='skill'){this.s.skill=v;continue}const before=this.s[k];this.s[k]=storyLimit(before+v,0,k==='coin'?999:100);if(this.s[k]!==before)delta[k]=this.s[k]-before}
+  return delta
+ }
+ /* One activity: two per week, a training match every fourth week, and random events in between. */
+ act(id){
+  const a=STORY_ACTIONS.find(a=>a.id===id),s=this.s;if(!a||this.step.t!=='plan')return null;
+  let report;
+  if(a.energy<0&&s.energy+a.energy<0||a.stat&&s.energy<25&&this.random()<.4){
+   report={t:'report',bg:'gym',title:'무리했다!',text:'눈앞이 빙글빙글. 정신을 차려 보니 관장님이 이불을 덮어 주고 있었다.',delta:this.apply({energy:32,mood:-14})}
+  }else{
+   const fx={energy:a.energy,mood:a.mood},great=this.random()<.07+s.mood/450;
+   for(const k of ['coin','fame','bond'])if(a[k])fx[k]=a[k];
+   if(a.stat)fx[a.stat]=Math.max(1,Math.round((a.small?2:6)*(.65+.5*s.mood/100)*(1-.45*s[a.stat]/100)*(great?1.6:1)));
+   else if(great)fx.mood+=8;
+   report={t:'report',bg:a.bg,title:great?a.name+' 대성공!':a.name,great,text:a.text,delta:this.apply(fx)}
+  }
+  s.queue.push(report);
+  if(++s.slot>1){s.slot=0;s.week++;this.apply({energy:6});
+   if(s.week%STORY_CHAPTER===0){const n=s.week/STORY_CHAPTER;s.queue.push({t:'scene',id:'pre'+n,line:0},{t:'match',n:n-1})}
+   else if(this.random()<.62){const left=STORY_EVENTS.filter(e=>!s.seen.includes(e.id)&&(e.id!=='raonball'||s.week>8));if(left.length){const e=left[Math.floor(this.random()*left.length)];s.seen.push(e.id);s.queue.push({t:'event',id:e.id})}}
+  }
+  return report
+ }
+ next(){
+  const q=this.step;if(q.t==='scene'&&q.line<STORY_SCENES[q.id].lines.length-1){q.line++;return}
+  if(q.t==='scene'||q.t==='report')this.s.queue.shift()
+ }
+ skipScene(){if(this.step.t==='scene')this.s.queue.shift()}
+ get event(){return this.step.id==='skill'?STORY_SKILL:STORY_EVENTS.find(e=>e.id===this.step.id)}
+ pick(i){
+  if(this.step.t!=='event')return;const e=this.event,choice=e.choices[i];if(!choice)return;
+  this.s.queue[0]={t:'report',bg:e.bg,title:choice[0],text:choice[2],delta:this.apply(choice[1])}
+ }
+ canBuy(item){return this.s.coin>=item.cost&&!(item.once&&this.s.items.includes(item.id))}
+ buy(id){const item=STORY_ITEMS.find(i=>i.id===id);if(!item||!this.canBuy(item))return false;this.apply({coin:-item.cost,...item.fx});if(item.once)this.s.items.push(id);return true}
+ /* How ready the cat is, on the same scale as each match's "need". */
+ get rating(){const s=this.s;return (s.power+s.speed+s.hand+s.grit)/4+s.bond*.08+(s.mood-50)*.05+(s.energy-50)*.04}
+ chance(n){return storyLimit(.5+(this.rating-STORY_MATCHES[n].need)/36,.08,.94)}
+ /* Strength handed to the real dodgeball match, each 0 to 1. */
+ matchBoost(){const s=this.s,q=v=>v/100;return {hero:STORY_CAST.hero.role,power:q(s.power),speed:q(s.speed),hand:q(s.hand),grit:q(s.grit),team:q(s.bond)}}
+ autoMatch(){const n=this.step.n,win=this.random()<this.chance(n);this.finishMatch(win);return win}
+ finishMatch(win){
+  if(this.step.t!=='match')return;const s=this.s,n=this.step.n;s.wins.push(!!win);s.queue.shift();
+  const delta=this.apply(win?{fame:9,coin:16+n*4,mood:14,energy:-12,bond:4}:{fame:3,coin:6,mood:-6,energy:-12,grit:4,bond:4});
+  s.queue.push({t:'report',bg:STORY_MATCHES[n].bg,title:STORY_MATCHES[n].name+(win?' 승리!':' 패배'),great:win,text:win?'솔방울 클럽의 이름이 한 골목 더 멀리 퍼졌다.':'졌지만 다음에 뭘 연습할지는 확실히 알았다.',delta},{t:'scene',id:(win?'win':'lose')+(n+1),line:0});
+  if(n<4){s.queue.push({t:'scene',id:'ch'+(n+2),line:0});if(n===1)s.queue.push({t:'event',id:'skill'})}
+  else s.queue.push({t:'ending',id:this.ending()})
+ }
+ ending(){
+  const s=this.s,wins=s.wins.filter(Boolean).length;
+  if(s.wins[4])return wins>=4&&s.fame>=65?'legend':'champion';
+  return s.bond>=70?'friends':s.fame>=65?'star':s.coin>=130?'shop':Math.max(...Object.keys(STORY_STATS).map(k=>s[k]))>=60?'coach':'nap'
+ }
+}
+if(typeof module!=='undefined'&&module.exports)module.exports={StoryGame,STORY_WEEKS,STORY_STATS,STORY_LABELS,STORY_NAMES,STORY_CAST,STORY_ACTIONS,STORY_ITEMS,STORY_MATCHES,STORY_CHAPTERS,STORY_SCENES,STORY_EVENTS,STORY_SKILL,STORY_SKILLS,STORY_ENDINGS};
+</script>
+<script>
+'use strict';
+/* Story mode screens, drawn on the same canvas with the primitives handed over by ui.js. */
+const STORY_SAVE='greenCourtStory:v1',STORY_ALBUM='greenCourtStoryEndings:v1';
+/* Pixel backdrops, 240 by 150, with the ground starting at y=112. The middle 130 columns always show. */
+function storyBackdrop(q,bg){
+ const r=(x,y,w,h,col)=>px(q,x,y,w,h,col),night=bg==='night';
+ const sky=(top,bottom)=>{const f=q.createLinearGradient(0,0,0,112);f.addColorStop?.(0,top);f.addColorStop?.(1,bottom);q.fillStyle=f;q.fillRect(0,0,240,112)};
+ const windows=(x,y,cols,rows,on,off)=>{for(let i=0;i<cols;i++)for(let j=0;j<rows;j++)r(x+i*11,y+j*13,6,7,(i*3+j*5+x)%4?off:on)};
+ if(bg==='alley'){
+  sky('#f2a47c','#ffdca8');
+  r(0,34,62,78,'#8a5f58');r(0,34,62,3,'#a87a6c');windows(8,44,5,4,'#ffe9a0','#6b4744');
+  r(178,22,62,90,'#7a6474');r(178,22,62,3,'#977f8f');windows(186,32,5,5,'#ffe9a0','#5c4a5a');
+  for(let y=62;y<112;y+=8)for(let x=62;x<178;x+=16){r(62,y,116,8,y/8%2?'#c98766':'#c07d5e');}
+  for(let y=62;y<112;y+=8){r(62,y+7,116,1,'#a2664c');for(let x=62+(y/8%2?8:0);x<178;x+=16)r(x,y,1,7,'#a2664c')}
+  r(62,59,116,4,'#e0a583');r(128,76,22,26,'#5b3b3a');r(125,80,28,17,'#5b3b3a');r(131,79,16,20,'#7d5650');
+  r(70,30,2,82,'#5d5148');r(62,33,18,2,'#5d5148');r(66,38,10,5,'#ffeeb0');q.strokeStyle='#5d5148';q.lineWidth=1;q.beginPath();q.moveTo(71,32);q.quadraticCurveTo(140,46,240,18);q.stroke();
+  r(156,92,14,20,'#5f7f74');r(154,89,18,4,'#7fa196');r(0,112,240,38,'#b59a86');r(0,112,240,3,'#d3b9a2');for(let i=0;i<9;i++)r(i*29-6,122+i%3*8,18,2,'#a58a77');r(92,130,34,4,'#9fb4b8')
+ }else if(bg==='gym'){
+  r(0,0,240,112,'#e9d3a8');for(let x=0;x<240;x+=20)r(x,0,1,112,'#d9bf90');r(0,78,240,34,'#a9744a');r(0,78,240,2,'#c48d5e');for(let x=10;x<240;x+=20)r(x,80,1,32,'#935f3a');
+  for(const x of [66,142]){r(x,20,32,34,'#7c5236');r(x+2,22,28,30,'#a9dcea');r(x+2,40,28,12,'#8fcb8c');r(x+15,22,2,30,'#7c5236')}
+  r(102,22,36,24,'#3f6b41');r(104,24,32,20,'#5f8f4e');r(116,28,8,10,'#8a5a3c');r(114,31,12,5,'#a9744a');r(118,26,4,3,'#f3e7bd');
+  r(20,58,34,3,'#7c5236');for(const [x,c1] of [[22,'#e88b4c'],[34,'#73a9de'],[45,'#d9638c']])r(x,49,8,9,c1);r(188,40,30,38,'#f4ecd8');r(192,45,22,2,'#b8a98c');r(192,51,18,2,'#b8a98c');r(192,57,20,2,'#b8a98c');
+  r(0,112,240,38,'#d79a5c');for(let y=112;y<150;y+=9)r(0,y,240,1,'#bd8149');r(40,126,160,2,'#fff3d6');r(119,112,2,38,'#fff3d6')
+ }else if(bg==='market'){
+  sky('#8fd0e6','#dff3ea');
+  for(let i=0;i<4;i++){const x=i*60,col=['#d9635b','#4f9b8c','#e0a040','#6f7fc0'][i];r(x+2,56,56,56,'#8a6248');r(x+6,72,48,26,'#5c3f30');for(let k=0;k<7;k++)r(x+k*8+2,50,8,14+k%2*2,k%2?'#fff4de':col);r(x+4,96,52,16,'#b78358');r(x+4,96,52,2,'#d3a071');for(let k=0;k<5;k++)r(x+8+k*9,90,7,6,['#f0b45a','#e07a5f','#9cc36b'][(k+i)%3])}
+  for(let i=0;i<13;i++){const y=30+Math.round(Math.sin(i/12*Math.PI)*7);r(i*19+4,y,8,10,['#ff9a5a','#ffe08a','#f27d8a'][i%3]);r(i*19,y-2,19,1,'#6b5548')}
+  r(92,68,58,17,'#fff4de');r(92,68,58,1,'#8a6248');for(let i=0;i<3;i++){r(102+i*16,71,8,3,'#d99a58');r(102+i*16,75,8,3,'#e8b478');r(105+i*16,70,1,13,'#8a6248')}
+  r(0,112,240,38,'#c9b28f');for(let i=0;i<30;i++)r(i*17%240,116+i*7%32,9,2,'#b9a07c')
+ }else if(bg==='court'){
+  sky('#79c0e0','#d6efe6');r(0,38,240,50,'#7d5b4c');
+  for(let j=0;j<4;j++){r(0,40+j*12,240,2,'#a37a62');for(let i=0;i<30;i++)r(i*8+j%2*4,43+j*12,5,7,['#eeb069','#a3b4c7','#f3e5c8','#5a6072','#d9ab6c'][(i*3+j*7)%5])}
+  r(84,14,72,26,'#22302a');r(86,16,68,22,'#31463c');r(92,21,20,11,'#ffd977');r(128,21,20,11,'#8fd4ff');r(118,23,4,2,'#fff');r(118,29,4,2,'#fff');
+  r(0,88,240,24,'#3d6b45');for(let i=0;i<20;i++)r(i*12+1,90,10,8,i%2?'#4d8055':'#457549');r(0,98,240,3,'#f3e7bd');
+  r(0,112,240,38,'#6fae5c');for(let i=0;i<8;i+=2)r(i*30,112,30,38,'#66a454');r(0,112,240,2,'#fff8df');r(119,112,2,38,'#fff8df')
+ }else{
+  sky(night?'#141b3d':'#7fc4ea',night?'#3b3f73':'#fbe3bd');
+  if(night){for(let i=0;i<46;i++)r(i*53%240,i*29%74,1+i%7/6,1+i%7/6,i%3?'#cdd6ff':'#fff');q.fillStyle='#fff2c4';q.beginPath();q.arc(158,28,11,0,7);q.fill()}
+  else{q.fillStyle='#fff6d2';q.beginPath();q.arc(154,26,12,0,7);q.fill();for(const [x,y] of [[66,24],[180,44],[20,40]]){r(x,y,26,5,'#fff');r(x+5,y-4,14,4,'#fff')}}
+  const back=night?'#262b55':'#b5a4b0',front=night?'#1c2145':'#96808f';
+  for(let i=0;i<9;i++){const h=20+i*37%28;r(i*28-6,100-h,24,h,back)}for(let i=0;i<8;i++){const h=12+i*23%20,x=i*32;r(x,102-h,20,h,front);windows(x+3,104-h,2,1,'#ffe39a',back)}
+  r(0,96,240,16,night?'#4a4668':'#a5877a');r(0,94,240,3,night?'#6b668c':'#cda998');for(let x=8;x<240;x+=24)r(x,99,12,8,night?'#3d395a':'#94776b');
+  r(176,60,30,34,night?'#57406a':'#d98a5c');r(173,57,36,4,night?'#735788':'#eeaa7c');r(180,94,3,18,'#5b4a50');r(199,94,3,18,'#5b4a50');
+  r(0,112,240,38,night?'#565173':'#c7ac98');for(let i=0;i<7;i++)r(i*38-4,120+i%2*14,30,1,night?'#4a4566':'#b59984')
+ }
+}
+function storyView(ui){
+ const {c,C,g,hit,box,card,text,cat,avatar,button,iconButton,lit,focusRing}=ui,s=new StoryGame(),art=new Map();
+ const LOW='#c4492f',UP='#22764a',GOLD='#ffd977';
+ let page='home',naming=false,name=STORY_NAMES[0],notice='',saved=false,album=[];
+ const read=k=>{try{return window.localStorage?.getItem(k)||null}catch{return null}};
+ const write=(k,v)=>{try{v===null?window.localStorage?.removeItem(k):window.localStorage?.setItem(k,v)}catch{}};
+ function dress(){const skill=STORY_SKILLS[s.s?.skill||'power'];TEAM[CLUB].roles[STORY_CAST.hero.role]={name:s.s?.name||name,role:'주인공',skill:skill.name,desc:skill.desc,kind:s.s?.skill||'power'}}
+ const store=()=>{write(STORY_SAVE,JSON.stringify(s.s));dress()};
+ function open(){
+  try{const list=JSON.parse(read(STORY_ALBUM)||'[]');album=Array.isArray(list)?list:[]}catch{album=[]}
+  saved=!!s.s||s.load(read(STORY_SAVE));page='home';naming=!saved;notice='';dress()
+ }
+ // Every action goes through here so progress is saved before the next screen is drawn.
+ function go(change,sound='switch'){change();notice='';if(s.s)store();ui.beep(sound)}
+ const hero=()=>s.s?.name||name;
+
+ /* ---------- Layout ---------- */
+ function stage(bg,x,y,w,h){
+  let a=art.get(bg);if(!a){a=ui.surface(240,150);storyBackdrop(a.getContext('2d'),bg);art.set(bg,a)}
+  const k=Math.max(w/240,h/150);c.save();c.beginPath();c.rect(x,y,w,h);c.clip();c.imageSmoothingEnabled=false;c.drawImage(a,x+(w-240*k)/2,y+h-150*k,240*k,150*k);c.restore();
+  return y+h-14*k
+ }
+ /* A scene on one side and a white panel on the other: a bottom sheet in portrait, a card on the right in landscape. */
+ function split(bg,high,lift=0){
+  const {width:w,height:h,portrait,bleed:b}=ui.layout;let p,left,sw,feet,size;
+  if(portrait){
+   const pw=Math.min(w-32,440),top=h-high;feet=stage(bg,b.x,b.y,b.w,top-lift-b.y+26);if(lift)box(b.x,top-lift+4,b.w,lift+40,0,C.ink);
+   box(b.x,top,b.w,b.y+b.h-top+30,24,C.surface);p={x:(w-pw)/2,y:top+16,w:pw};left=p.x;sw=pw;feet=Math.min(feet,top-lift-10);size=Math.min(4.4,(feet-52)/46)
+  }else{
+   const pw=368,x=w-pw-14,ph=Math.min(402,Math.max(high,330)),y=(h-ph)/2;feet=stage(bg,b.x,b.y,b.w,b.h-lift+(lift?6:0));if(lift)box(b.x,h-lift+4,b.w,lift+40,0,C.ink);
+   card(x,y,pw,ph,24);p={x:x+18,y:y+18,w:pw-36};left=22;sw=x-44;feet=Math.min(feet,h-lift-12);size=Math.min(4.4,(feet-64)/46)
+  }
+  return {...p,left,sw,feet,size:Math.max(1.4,size),mid:left+sw/2}
+ }
+ function actor(who,x,feet,size,active=true){
+  const a=STORY_CAST[who],t=ui.reducedMotion()||!active?0:Math.abs(Math.sin(performance.now()/260))*size*1.3;
+  c.beginPath();c.ellipse(x,feet+2,14*size,4*size,0,0,Math.PI*2);c.fillStyle='#1e2a2a55';c.fill();cat(a.team,a.role,x,feet-t,size)
+ }
+ function badge(t,x,y){c.font='750 13px system-ui, sans-serif';const w=c.measureText(t).width+22;box(x,y,w,28,10,C.hud);text(t,x+11,y+15,13,C.chalk,'left',750);return w}
+ function wrap(t,x,y,w,size,color=C.ink,weight=550,gap=1.5){
+  c.font=weight+' '+size+'px system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';let line='',n=0;
+  for(const word of String(t).split(' ')){const next=line?line+' '+word:word;if(line&&c.measureText(next).width>w){text(line,x,y+n++*size*gap,size,color,'left',weight);line=word}else line=next}
+  text(line,x,y+n++*size*gap,size,color,'left',weight,w);return y+n*size*gap
+ }
+ function choice(id,title,sub,x,y,w,h,action,off=false){
+  hit(id,title+', '+sub,x,y,w,h,off?()=>ui.beep('switch'):action);box(x,y,w,h,14,!off&&lit(id)?C.softDown:C.soft);focusRing(id,x,y,w,h,14);
+  text(title,x+16,y+h/2-10,16,off?C.sub:C.ink,'left',750,w-32);text(sub,x+16,y+h/2+12,13,C.sub,'left',550,w-32)
+ }
+ const arrows=fx=>Object.entries(fx).map(([k,v])=>STORY_LABELS[k]+(v>0?'↑':'↓')).join('  ');
+
+ /* ---------- Screens ---------- */
+ function home(){
+  const p=split('alley',392),fresh=naming;actor('hero',p.mid,p.feet,p.size);
+  badge('스토리 모드',p.left,16);text('골목냥 성장기',p.x,p.y+12,25,C.ink,'left',850);
+  text('길고양이가 동네 체육관을 구하는 20주',p.x,p.y+38,14,C.sub,'left',550,p.w);
+  let y=p.y+58;
+  if(fresh){
+   text(saved?'새로 시작하면 지금 기록은 사라져요':'이름을 골라 주세요',p.x,y+8,13,saved?LOW:C.sub,'left',650,p.w);
+   const cw=(p.w-16)/3;STORY_NAMES.forEach((n,i)=>{const x=p.x+i%3*(cw+8),ny=y+22+Math.floor(i/3)*44,on=n===name,id='name'+i;hit(id,n,x,ny,cw,38,()=>{name=n;ui.beep('switch')});box(x,ny,cw,38,12,on?'#5f8f4e38':lit(id)?C.softDown:C.soft,on?'#3b5a35':null,2);focusRing(id,x,ny,cw,38,12);text(n,x+cw/2,ny+20,15,C.ink,'center',on?800:600)});
+   y+=116;const back=saved?96:0;
+   button('storyNew',name+' 키우기 시작',p.x,y,p.w-(back?back+8:0),48,()=>go(()=>{s.start(name);saved=true;naming=false;page='play'},'start'),true);
+   if(back)button('storyBack','취소',p.x+p.w-back,y,back,48,()=>{naming=false})
+  }else{
+   avatar(CLUB,1,p.x,y+4,48);text(hero(),p.x+60,y+17,17,C.ink,'left',800);text(progress(),p.x+60,y+39,13,C.sub,'left',550,p.w-60);
+   y+=66;button('storyContinue','이어하기',p.x,y,p.w,50,()=>{page='play';ui.clearFocus();ui.beep('start')},true);button('storyRestart','처음부터 새로 키우기',p.x,y+58,p.w,40,()=>{naming=true;ui.clearFocus()});y+=50
+  }
+  y+=62;text('엔딩 도감 '+album.length+' / '+STORY_ENDINGS.length,p.x,y+4,13,C.sub,'left',650);
+  STORY_ENDINGS.forEach((e,i)=>{const got=album.includes(e.id),x=p.x+i%2*p.w/2;text(got?'★ '+e.name:'? '+e.hint,x,y+26+Math.floor(i/2)*20,12,got?C.ink:C.sub,'left',got?750:500,p.w/2-8)});
+  corner('storyExit','로비로',ui.leave)
+ }
+ const progress=()=>s.step.t==='ending'?'엔딩':Math.min(STORY_WEEKS,s.s.week+1)+'주차 · '+(s.chapter+1)+'장 '+STORY_CHAPTERS[s.chapter];
+ function corner(id,label,action){
+  const {width:w,portrait}=ui.layout,x=portrait?w-16-76:w-368-14-22-76;hit(id,label,x,10,76,40,action);box(x,10,76,40,12,lit(id)?'#1f3a2ef5':C.hud,C.hudLine);focusRing(id,x,10,76,40,12,C.chalk);text(label,x+38,31,14,C.chalk,'center',650);
+  iconButton('sound','sound',ui.soundLabel(),x-52,10,44,40,ui.toggleSound)
+ }
+ function scene(){
+  const {width:w,height:h,portrait,bleed:b}=ui.layout,q=s.step,sc=STORY_SCENES[q.id],[who,line]=sc.lines[q.line],high=portrait?186:120,top=h-high;
+  let feet=stage(sc.bg,b.x,b.y,b.w,top-b.y+6);feet=Math.min(feet,top-14);const size=Math.min(portrait?3.6:4.4,(feet-56)/46);
+  const other=[...sc.lines.slice(0,q.line+1)].reverse().find(([k])=>k&&k!=='hero')?.[0],seen=sc.lines.slice(0,q.line+1).some(([k])=>k==='hero');
+  const gap=Math.min(w*.24,150);if(other&&seen){actor('hero',w/2-gap,feet,size,who==='hero');actor(other,w/2+gap,feet,size,who===other)}else if(other||seen)actor(other||'hero',w/2,feet,size,!!who);
+  rect(b.x,top,b.w,b.y+b.h-top,C.ink);rect(b.x,top,b.w,3,GOLD);
+  const x=portrait?20:Math.max(24,w/2-360),tw=Math.min(w-x*2,720);
+  if(who)text(who==='hero'?hero():STORY_CAST[who].name,x,top+27,15,GOLD,'left',800);
+  wrap(line,x,top+(who?55:40),tw,portrait?18:18,who?C.chalk:C.onGrass,who?600:500);
+  text((q.line+1)+' / '+sc.lines.length+'  눌러서 계속',x+tw,h-16,12,C.hudSub,'right',550);
+  const sx=w-(portrait?16:22)-84;hit('storySkip','장면 건너뛰기',sx,10,84,40,()=>go(()=>s.skipScene()));box(sx,10,84,40,12,lit('storySkip')?'#1f3a2ef5':C.hud,C.hudLine);focusRing('storySkip',sx,10,84,40,12,C.chalk);text('건너뛰기',sx+42,31,14,C.chalk,'center',650);
+  hit('storyNext',(who==='hero'?hero()+': ':who?STORY_CAST[who].name+': ':'')+line,0,0,w,h,()=>go(()=>s.next()))
+ }
+ function rect(x,y,w,h,col){c.fillStyle=col;c.fillRect(x,y,w,h)}
+ function bar(label,v,x,y,w,col){text(label,x,y,13,C.hudSub,'left',650);text(Math.round(v),x+w,y,13,C.chalk,'right',750);box(x,y+10,w,6,3,'#ffffff2e');if(v>1)box(x,y+10,Math.max(6,w*v/100),6,3,col)}
+ function stats(x,y,w){
+  const d=s.s,four=(w-36)/4;Object.entries(STORY_STATS).forEach(([k,label],i)=>bar(label,d[k],x+i*(four+12),y+12,four,GOLD));
+  const two=(w-12)*.3;bar('체력',d.energy,x,y+50,two,d.energy<25?'#ff7a5c':'#7fd18f');bar('기분',d.mood,x+two+12,y+50,two,d.mood<30?'#ff7a5c':'#ffb3c4');
+  const rest=x+two*2+30,each=(x+w-rest)/3;[['멸치',d.coin],['인기',d.fame],['우정',d.bond]].forEach(([l,v],i)=>{text(l,rest+each*(i+.5),y+50,12,C.hudSub,'center',600);text(v,rest+each*(i+.5),y+66,15,C.chalk,'center',800)})
+ }
+ const LIFT=88;
+ function hub(bg,high){
+  const p=split(bg,high,LIFT),{height:h,portrait}=ui.layout;badge(progress(),p.left,16);
+  stats(p.left,portrait?h-high-LIFT+9:h-LIFT+9,p.sw);corner('storyHome','나가기',()=>{page='home';naming=false;ui.clearFocus()});return p
+ }
+ function plan(){
+  const p=hub('gym',330),m=STORY_MATCHES[s.chapter];actor('hero',p.mid,p.feet,p.size);
+  text('이번 주 할 일 '+(s.s.slot+1)+' / 2',p.x,p.y+8,18,C.ink,'left',800);text(notice||m.name+'까지 '+s.weeksLeft+'주',p.x+p.w,p.y+8,13,notice?LOW:C.sub,'right',600,p.w*.5);
+  const cw=(p.w-16)/3,ch=66;STORY_ACTIONS.forEach((a,i)=>{
+   const x=p.x+i%3*(cw+8),y=p.y+28+Math.floor(i/3)*(ch+8),id='act'+a.id,faint=a.energy<0&&s.s.energy+a.energy<0,risk=faint||a.stat&&s.s.energy<25;
+   const gain=[a.stat&&STORY_STATS[a.stat],a.coin&&'멸치',a.fame&&'인기',a.bond&&'우정',a.id==='nap'&&'체력',a.id==='play'&&'기분'].filter(Boolean).slice(0,2).join('·')+'↑';
+   hit(id,a.name+', '+gain+(risk?', 쓰러질 위험':''),x,y,cw,ch,()=>go(()=>{s.act(a.id);ui.clearFocus()}));box(x,y,cw,ch,14,lit(id)?C.softDown:C.soft);focusRing(id,x,y,cw,ch,14);
+   text(a.name,x+cw/2,y+17,14,C.ink,'center',750,cw-10);text(gain,x+cw/2,y+36,13,UP,'center',700,cw-10);
+   text(faint?'쓰러져요!':risk?'무리일지도':a.energy<0?'체력 '+a.energy:'푹 쉬기',x+cw/2,y+53,12,risk?LOW:C.sub,'center',risk?700:550,cw-10)
+  });
+  button('storyShop','멸치 상점',p.x,p.y+28+3*(ch+8)+2,p.w,42,()=>{page='shop';ui.clearFocus();ui.beep('switch')})
+ }
+ function shop(){
+  const p=hub('market',366);actor('boss',p.mid,p.feet,p.size);text('멸치 상점',p.x,p.y+8,18,C.ink,'left',800);text(notice||'가진 멸치 '+s.s.coin,p.x+p.w,p.y+8,14,notice?UP:C.sub,'right',650,p.w*.6);
+  STORY_ITEMS.forEach((item,i)=>{const y=p.y+28+i*52,id='item'+item.id,own=item.once&&s.s.items.includes(item.id),ok=s.canBuy(item);
+   hit(id,item.name+', '+item.text+', 멸치 '+item.cost+(own?', 이미 샀어요':''),p.x,y,p.w,46,()=>{if(ok)go(()=>s.buy(item.id),'pickup');notice=ok?item.name+' 샀어요!':own?'이미 산 물건이에요':'멸치가 모자라요'});
+   box(p.x,y,p.w,46,13,ok&&lit(id)?C.softDown:C.soft);focusRing(id,p.x,y,p.w,46,13);text(item.name,p.x+14,y+24,15,ok?C.ink:C.sub,'left',750,p.w*.42);text(item.text,p.x+p.w*.55,y+24,13,ok?UP:C.sub,'left',650);text(own?'보유 중':'멸치 '+item.cost,p.x+p.w-14,y+24,14,ok?C.ink:C.sub,'right',700)});
+  button('shopBack','돌아가기',p.x,p.y+290,p.w,44,()=>{page='play';notice='';ui.clearFocus()},true)
+ }
+ function report(){
+  const q=s.step,p=hub(q.bg,250);actor('hero',p.mid,p.feet,p.size);text(q.title,p.x,p.y+14,21,q.great?'#a5531a':C.ink,'left',850,p.w);const y=wrap(q.text,p.x,p.y+46,p.w,15,C.sub);
+  let x=p.x,cy=y+2;for(const [k,v] of Object.entries(q.delta)){const t=STORY_LABELS[k]+' '+(v>0?'+':'')+Math.round(v);c.font='750 14px system-ui, sans-serif';const w=c.measureText(t).width+22;if(x+w>p.x+p.w){x=p.x;cy+=36}box(x,cy,w,30,10,v>0?'#dff1e2':'#fbe4de');text(t,x+w/2,cy+16,14,v>0?UP:LOW,'center',750);x+=w+8}
+  button('storyNext','다음',p.x,ui.layout.portrait?p.y+176:cy+52,p.w,48,()=>go(()=>s.next()),true)
+ }
+ function event(){
+  const e=s.event,p=hub(e.bg,330),third=e.choices.length>2;if(e.who){const gap=Math.min(p.sw*.24,110);actor('hero',p.mid-gap,p.feet,p.size*.92,false);actor(e.who,p.mid+gap,p.feet,p.size*.92)}else actor('hero',p.mid,p.feet,p.size);
+  text(e.who?STORY_CAST[e.who].name:'골목 소식',p.x,p.y+10,15,C.sub,'left',750);let y=wrap(e.text,p.x,p.y+38,p.w,17,C.ink,650)+2;
+  e.choices.forEach(([title,fx],i)=>choice('choice'+i,title,fx.skill?STORY_SKILLS[fx.skill].desc:arrows(fx),p.x,y+i*(third?66:74),p.w,third?58:66,()=>go(()=>{s.pick(i);ui.clearFocus()},'pickup')))
+ }
+ function versus(){
+  const q=s.step,m=STORY_MATCHES[q.n],t=TEAM[m.team],p=hub(m.bg,330),gap=Math.min(p.sw*.24,110),odds=s.chance(q.n);
+  actor('hero',p.mid-gap,p.feet,p.size*.92);cat(m.team,0,p.mid+gap,p.feet,p.size*.92);
+  text(m.name,p.x,p.y+12,21,C.ink,'left',850);text('상대: '+t.name+' · '+t.description,p.x,p.y+38,13,C.sub,'left',550,p.w);
+  text('지금 컨디션',p.x,p.y+72,14,C.sub,'left',650);text(odds>.75?'아주 좋아요':odds>.5?'해볼 만해요':odds>.28?'조금 불안해요':'많이 힘들어요',p.x+p.w,p.y+72,16,odds>.5?UP:LOW,'right',800);
+  text('내 스킬',p.x,p.y+100,14,C.sub,'left',650);text(STORY_SKILLS[s.s.skill].name,p.x+p.w,p.y+100,16,C.ink,'right',800);
+  button('storyPlay','직접 뛰기',p.x,p.y+128,p.w,54,()=>{dress();ui.play(m,s.matchBoost())},true);
+  button('storyAuto','동료에게 맡기고 구경하기',p.x,p.y+190,p.w,44,()=>go(()=>s.autoMatch(),'start'));
+  wrap('직접 뛰면 키운 능력치만큼 나와 동료들이 강해져요. 먼저 두 라운드를 이기면 승리!',p.x,p.y+258,p.w,13,C.sub,500)
+ }
+ function ending(){
+  const e=STORY_ENDINGS.find(e=>e.id===s.step.id),p=hub(e.bg,340),wins=s.s.wins.filter(Boolean).length;if(!album.includes(e.id)){album.push(e.id);write(STORY_ALBUM,JSON.stringify(album))}
+  const gap=Math.min(p.sw*.3,120);actor('tori',p.mid-gap,p.feet,p.size*.75);actor('gu',p.mid+gap,p.feet,p.size*.75);actor('hero',p.mid,p.feet,p.size);
+  text('엔딩 · '+hero()+'의 이야기',p.x,p.y+10,13,C.sub,'left',650);text(e.name,p.x,p.y+38,24,C.ink,'left',850,p.w);const y=wrap(e.text,p.x,p.y+72,p.w,15,C.ink,500,1.6);
+  text('경기 '+wins+'승 '+(5-wins)+'패 · 엔딩 도감 '+album.length+' / '+STORY_ENDINGS.length,p.x,y+8,13,C.sub,'left',650);
+  button('storyEnd','다시 골목으로',p.x,Math.max(y+32,p.y+226),p.w,48,()=>{s.s=null;write(STORY_SAVE,null);open();ui.clearFocus();ui.beep('start')},true)
+ }
+ function draw(){
+  if(page==='home'||!s.s)return home();
+  if(page==='shop'&&s.step.t==='plan')return shop();
+  ({plan,scene,report,event,match:versus,ending})[s.step.t]()
+ }
+ return {open,draw,finishMatch(win){go(()=>s.finishMatch(win),win?'catch':'switch');page='play'},
+  advance(){if(page==='play'&&(s.step.t==='scene'||s.step.t==='report'))go(()=>s.next())},
+  snapshot:()=>({page,step:s.s?{...s.step}:null,state:s.s?JSON.parse(JSON.stringify(s.s)):null,album:[...album]})}
+}
+</script>
+<script>
+'use strict';
+/* GREEN COURT v4.0: Canvas scene graph, hit regions and touch coordinate transforms.
    The DOM is only a bootstrap surface; no HTML menus, buttons, HUD or dialog. */
 (()=>{
 const canvas=document.getElementById('game'),c=canvas.getContext('2d'),g=new DodgeGame();
@@ -988,10 +1382,17 @@ const soundLabel=()=>sound?'소리 끄기':'소리 켜기';
 function toggleSound(){sound=!sound;beep('switch')}
 function cancelGesture(){if(gesture?.charged){g.charging=false;g.charge=0}gesture=null;pressed=null;g.touchVector=[0,0]}
 function transition(){cancelGesture();g.clearInput();focusId='';hoverId='';refresh(true);canvas.focus({preventScroll:true})}
-function beginMatch(rival=null){g.infieldCount=INFIELD;g.start(chosenTeam,rival,difficulty);transition()}
-function beginTutorial(){g.infieldCount=TUTORIAL_INFIELD;g.beginTraining(chosenTeam,null,difficulty);transition()}
+function beginMatch(rival=null){g.story=null;g.infieldCount=INFIELD;g.start(chosenTeam,rival,difficulty);transition()}
+function beginTutorial(){g.story=null;g.infieldCount=TUTORIAL_INFIELD;g.beginTraining(chosenTeam,null,difficulty);transition()}
 function start(){tutorialSeen?beginMatch():beginTutorial()}
 function completeTraining(){markTutorialSeen();beginMatch()}
+/* Story screens live in story-ui.js and draw with this file's primitives. */
+let inStory=false;
+const story=storyView({c,C,g,hit,box,card,text,cat,avatar,button,iconButton,lit,focusRing,surface,beep,reducedMotion,get layout(){return layout},get sound(){return sound},soundLabel,toggleSound,
+ clearFocus(){focusId=''},leave(){inStory=false;transition()},
+ play(match,boost){g.infieldCount=INFIELD;g.story=boost;g.start(CLUB,match.team,match.level);transition()}});
+function openStory(){inStory=true;story.open();transition()}
+function endStoryMatch(){const win=g.score[0]===2;g.lobby();g.story=null;story.finishMatch(win);transition()}
 function showLobby(){g.lobby();transition()}
 function pause(){g.pause();transition()}
 
@@ -1036,7 +1437,7 @@ function teamTile(i,x,y,w,h){
 }
 function settings(x,y,w){
  text('팀',x,y+6,13,C.sub,'left',650);
- TEAM.forEach((_,i)=>{const wide=i===TEAM.length-1&&i%2===0;teamTile(i,x+i%2*((w+8)/2),y+20+Math.floor(i/2)*66,wide?w:(w-8)/2,58)});
+ TEAM.slice(0,LEAGUE).forEach((_,i)=>{const wide=i===LEAGUE-1&&i%2===0;teamTile(i,x+i%2*((w+8)/2),y+20+Math.floor(i/2)*66,wide?w:(w-8)/2,58)});
  text('난이도',x,y+233,13,C.sub,'left',650);
  segmented([['easy','입문'],['normal','일반'],['hard','도전']].map(([d,label])=>['level'+d,label,difficulty===d,()=>difficulty=d]),x,y+246,w,40)
 }
@@ -1072,15 +1473,17 @@ function menu(){
   box(b.x,sheet,b.w,b.y+b.h-sheet+30,24,C.surface);
   settings(x,sheet+15,cw);
   button('start','경기 시작',x,sheet+317,cw,50,start,true);
-  button('tutorial','튜토리얼',x,sheet+375,cw,42,beginTutorial);
+  button('story','스토리 모드',x,sheet+375,(cw-8)*.58,42,openStory);
+  button('tutorial','튜토리얼',x+(cw-8)*.58+8,sheet+375,(cw-8)*.42,42,beginTutorial);
   squad(x,cw,front-70*size/1.55,front,size*.74,size);skillCard(x,sheet-54,cw);return
  }
  const pw=368,ph=402,px0=w-pw-14,py=(h-ph)/2,sw=px0-14-22,front=h-88,size=Math.min(2.8,sw/212,h/205);
  lawn(front-34);
  iconButton('sound','sound',soundLabel(),px0-14-44,14,44,40,toggleSound);
  card(px0,py,pw,ph,24);settings(px0+18,py+17,pw-36);
- button('start','경기 시작',px0+18,py+331,216,54,start,true);
- button('tutorial','튜토리얼',px0+242,py+331,108,54,beginTutorial);
+ button('start','경기 시작',px0+18,py+331,126,54,start,true);
+ button('story','스토리 모드',px0+152,py+331,106,54,openStory);
+ button('tutorial','튜토리얼',px0+266,py+331,84,54,beginTutorial);
  brand(22,34);
  text(t.name,22,76,36,C.chalk,'left',850,sw);text(t.breed+' · '+t.description,22,106,14,C.onGrass,'left',500,sw);
  squad(22,sw,front-52*size,front,size*.76,size);skillCard(22,h-62,sw)
@@ -1199,12 +1602,14 @@ function dialog(){
  else if(g.mode==='trainingend'){markTutorialSeen();title='튜토리얼 완료!';detail='이제 진짜 경기에 도전해 보세요.';primary='경기 시작';action=completeTraining}
  else if(!ended){title='라운드 종료';detail=g.roundReason;primary='다음 라운드';action=()=>{g.nextRound();transition()}}
  else{title=g.score[0]===2?'승리!':'아쉬운 패배';detail=TEAM[g.score[0]===2?g.team:g.rival].name+' 팀이 이겼어요.';primary='다시 경기';action=()=>beginMatch(g.rival)}
- const dw=380,dh=184+(scored?84:0)+(ended?60:0),x=(w-dw)/2,y=(h-dh)/2,inner=dw-48;card(x,y,dw,dh,24);
+ if(g.story&&ended){primary='이야기 계속';action=endStoryMatch}
+ const leave=g.story?'스토리로 나가기':'팀 선택';
+ const dw=380,dh=184+(scored?84:0)+(ended?60:0)-(g.story&&ended?42:0),x=(w-dw)/2,y=(h-dh)/2,inner=dw-48;card(x,y,dw,dh,24);
  text(title,w/2,y+34,24,C.ink,'center',850,inner);text(detail,w/2,y+62,14,C.sub,'center',500,inner);
  let top=y+82;if(scored){result(x,top+4,dw);top+=84}
  if(ended){[['공격 성공',g.stats.hits],['캐치',g.stats.catches],['패스',g.stats.passes]].forEach(([label,n],i)=>{const cx=x+24+inner*(i+.5)/3;text(n,cx,top+16,20,C.ink,'center',800);text(label,cx,top+37,12,C.sub,'center',550)});top+=60}
  button('dialogPrimary',primary,x+24,top,inner,46,action,true);
- const row=paused?[['keyboard','키보드 조작',()=>{keyboardHelp=true;focusId=''}],['dialogSound',soundLabel(),toggleSound],['dialogSecondary','팀 선택',showLobby]]:[['dialogSecondary','팀 선택',showLobby]];
+ const row=paused?[['keyboard','키보드 조작',()=>{keyboardHelp=true;focusId=''}],['dialogSound',soundLabel(),toggleSound],['dialogSecondary',leave,showLobby]]:g.story&&ended?[]:[['dialogSecondary',leave,showLobby]];
  const each=(inner-8*(row.length-1))/row.length;row.forEach(([id,label,fn],i)=>button(id,label,x+24+i*(each+8),top+54,each,36,fn))
 }
 function refresh(force=false){
@@ -1212,7 +1617,7 @@ function refresh(force=false){
  c.setTransform(l.dpr,0,0,l.dpr,0,0);rect(0,0,l.screenWidth,l.screenHeight,C.ink);c.save();
  if(forcedLandscape){c.translate(l.screenWidth,0);c.rotate(Math.PI/2)}
  c.translate(l.ox,l.oy);c.scale(l.scale,l.scale);
- if(g.mode==='menu')menu();else{renderer.draw(clamp(acc/STEP,0,1));match()}
+ if(g.mode==='menu'&&inStory)story.draw();else if(g.mode==='menu')menu();else{renderer.draw(clamp(acc/STEP,0,1));match()}
  c.restore()
 }
 function point(e){
@@ -1255,7 +1660,7 @@ canvas.addEventListener('pointerup',e=>{
   if(ally?.alive&&ally.id!==p.id)g.launch(p,ally.x-p.x,ally.y-p.y,.25,ally);
   else if(!ally){g.aim(x,y);g.attack(p,Math.max(.18,g.charge),null,false)}
   g.charging=false;g.charge=0
- }else if(!t.held&&g.ball.holder!==p.id){if(!g.training&&ally?.alive&&ally.id!==p.id)g.choose(ally.id);else if(g.dodge(p))p.catchWindow=.32}
+ }else if(!t.held&&g.ball.holder!==p.id){if(!g.training&&ally?.alive&&ally.id!==p.id)g.choose(ally.id);else if(g.dodge(p))p.catchWindow=g.catchTime(p)}
  else if(t.charged){g.charging=false;g.charge=0}
 });
 for(const ev of ['pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>{padTouches.delete(e.pointerId);if(gesture?.id===e.pointerId||pressed?.pointerId===e.pointerId)cancelGesture()});
@@ -1266,6 +1671,7 @@ window.addEventListener('keydown',e=>{
  if(keyboardHelp&&(e.code==='Escape'||e.code==='KeyP')){e.preventDefault();keyboardHelp=false;focusId='keyboard';refresh();return}
  if(e.code==='Tab'&&buttons.length){e.preventDefault();let i=buttons.findIndex(b=>b.id===focusId);i=(i+(e.shiftKey?-1:1)+buttons.length)%buttons.length;focusId=buttons[i].id;canvas.setAttribute('aria-label',buttons[i].label);return}
  if((e.code==='Enter'||e.code==='Space'&&g.mode!=='playing')&&focusId){const b=buttons.find(b=>b.id===focusId);if(b){e.preventDefault();b.action();refresh();return}}
+ if(inStory&&g.mode==='menu'&&(e.code==='Enter'||e.code==='Space')){e.preventDefault();story.advance();refresh();return}
  if(supported.has(e.code)&&g.mode!=='menu'){e.preventDefault();g.press(e.code);refresh()}
 });
 window.addEventListener('keyup',e=>{if(supported.has(e.code)&&g.mode!=='menu'){e.preventDefault();g.releaseKey(e.code)}});
@@ -1279,7 +1685,7 @@ function frame(now){
  while(g.events.length){const e=g.events.shift();beep(e.type,e)}
  refresh();requestAnimationFrame(frame)
 }
-window.getGameState=()=>({...g.snapshot(),forcedLandscape,ui:{...layout,chosenTeam,difficulty,tutorialSeen,buttons:buttons.map(({action,...b})=>b)}});
+window.getGameState=()=>({...g.snapshot(),forcedLandscape,story:inStory?story.snapshot():null,ui:{...layout,chosenTeam,difficulty,tutorialSeen,buttons:buttons.map(({action,...b})=>b)}});
 refresh();requestAnimationFrame(frame);
 })();
 </script>

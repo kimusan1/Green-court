@@ -1,5 +1,5 @@
 'use strict';
-/* GREEN COURT v3.7 — original pixel cat dodgeball, no external assets. */
+/* GREEN COURT v4.0 — original pixel cat dodgeball, no external assets. */
 const W=800,H=450,PORTRAIT_PAD=10;
 const viewPoint=(x,y,portrait)=>portrait?{x:H-y,y:x+PORTRAIT_PAD}:{x,y};
 const worldPoint=(x,y,portrait)=>portrait?{x:y-PORTRAIT_PAD,y:H-x}:{x,y};
@@ -31,8 +31,23 @@ const TEAM=[
   {name:'비연',role:'상단 외야',skill:'별무리 암기',desc:'넓은 타격 범위의 빛나는 슛',kind:'star'},
   {name:'태풍',role:'측면 외야',skill:'용오름',desc:'주변 상대를 끌어당기는 슛',kind:'tornado'},
   {name:'청명',role:'하단 외야',skill:'기 나누기',desc:'팀원 스킬 게이지 충전',kind:'relay'}
- ]}
+ ]},
+ // Story mode only: the neighbourhood club. The hero (role 1) gets its name and skill from the save.
+ {name:'솔방울 클럽',en:'PINECONE CLUB',breed:'골목 고양이',element:'우정',description:'골목에서 자란 동네 팀',color:'#5f8f4e',light:'#f3e7bd',shade:'#3b5a35',fur:'#c9b79c',furLight:'#f7efdf',furDark:'#7d6a55',mark:'#8f7a61',effect:'#ffd977',bonus:'골목 우정',roles:[
+  {name:'토리',role:'단짝',skill:'힘내자 냥',desc:'팀 전체의 게이지 충전',kind:'rally'},
+  {name:'콩이',role:'주인공',skill:'꾹꾹이 슛',desc:'힘을 꾹꾹 눌러 담은 슛',kind:'power'},
+  {name:'솔이',role:'우체부',skill:'빠른 배달',desc:'5초간 이동속도 증가',kind:'speed'},
+  {name:'두루',role:'쌀집 막내',skill:'쌀가마 방패',desc:'동료까지 막는 대형 방패',kind:'shield'},
+  {name:'깨비',role:'동네 꼬마',skill:'장난 커브',desc:'상대를 향해 휘어지는 공',kind:'curve'},
+  {name:'방울',role:'문방구 주인',skill:'반짝이 볼',desc:'넓은 타격 범위의 빛나는 슛',kind:'star'},
+  {name:'어묵 사장님',role:'단골 가게',skill:'꼬치 관통',desc:'한 번 관통하고 벽에서 반사',kind:'pierce'},
+  {name:'구름 관장',role:'관장',skill:'호루라기',desc:'팀원 스킬 게이지 충전',kind:'relay'}
+ ],coats:{
+  0:{fur:'#eeb069',furLight:'#ffe1ad',furDark:'#b96e42'},2:{fur:'#8d8478',furLight:'#d8d0c2',furDark:'#5b5349'},3:{fur:'#f3ead9',furLight:'#fffaf0',furDark:'#c9b594'},
+  4:{fur:'#4a4e5c',furLight:'#f1ebe0',furDark:'#30343f'},5:{fur:'#d99a78',furLight:'#fbe3d2',furDark:'#9a5f45'},6:{fur:'#a5673f',furLight:'#f3d3ae',furDark:'#6d4028'},7:{fur:'#c3ccd6',furLight:'#f6f9fb',furDark:'#8a97a6'}}}
 ];
+const LEAGUE=6,CLUB=6; // selectable teams, and the story team after them
+for(const [role,coat] of Object.entries(TEAM[CLUB].coats))TEAM[CLUB].coats[role]={...TEAM[CLUB],...coat};
 const ROLES=[
  {name:'모모',role:'주장',skill:'응원 파동',desc:'팀 전체의 게이지 충전',kind:'rally'},
  {name:'치치',role:'공격수',skill:'혜성 슛',desc:'강력한 고속 슛',kind:'power'},
@@ -50,7 +65,9 @@ const SUPPORT=new Set(['speed','shield','rally','relay','guard','roar']);
 /* Opposing AI per difficulty: run speed, seconds holding the ball, aim error in radians,
    the chance to react to an incoming throw, the chance to spend a full gauge on a throw,
    and how many times per second it considers a support skill while one would help. */
-const LEVELS={easy:{speed:54,hold:2.7,error:.55,react:.07,special:.3,support:.12},normal:{speed:80,hold:1.4,error:.24,react:.32,special:1,support:.7},hard:{speed:104,hold:.8,error:.08,react:.62,special:1,support:2.5}};
+const LEVELS={easy:{speed:54,hold:2.7,error:.55,react:.07,special:.3,support:.12},normal:{speed:80,hold:1.4,error:.24,react:.32,special:1,support:.7},hard:{speed:104,hold:.8,error:.08,react:.62,special:1,support:2.5},
+ story1:{speed:50,hold:2.8,error:.6,react:.06,special:.2,support:.08},story2:{speed:60,hold:2.4,error:.48,react:.12,special:.5,support:.2},story3:{speed:68,hold:2.1,error:.4,react:.22,special:.6,support:.3},
+ story4:{speed:74,hold:1.8,error:.32,react:.27,special:.8,support:.45},story5:{speed:82,hold:1.5,error:.24,react:.34,special:1,support:.7}};
 // Loose balls: AI chase multiplier, pickup reach, and when a stuck or ignored ball starts to roll.
 const LOOSE={chase:1.6,reach:29,rescue:.4,roll:2.2,rescueSpeed:150,rollSpeed:150,outerRun:165};
 const WALL={half:80,gap:30,life:6,hp:3};
@@ -78,12 +95,16 @@ class DodgeGame {
  constructor(opts={}){
    this.random=opts.random||Math.random;this.infieldCount=opts.infieldCount||5;
    this.level=opts.level||'normal';this.team=0;this.rival=1;this.round=1;this.score=[0,0];
-   this.mode='menu';this.training=null;this.players=[];this.selected=1;this.keys=new Set();this.ball=makeBall();this.events=[];this.particles=[];this.floaters=[];
+   this.mode='menu';this.training=null;this.story=null;this.players=[];this.selected=1;this.keys=new Set();this.ball=makeBall();this.events=[];this.particles=[];this.floaters=[];
    this.clock=0;this.remaining=90;this.countdown=0;this.charge=0;this.charging=false;this.flash=0;this.shake=0;this.stats={hits:0,catches:0,passes:0,skills:0};this.roundReason='';
    this.initRound();this.mode='menu';
  }
  get active(){return this.players.find(p=>p.id===this.selected&&p.alive)||null}
  byId(id){return this.players.find(p=>p.id===id)}
+ /* Story training, 0 to 1 per stat, for our side: shot speed, run speed, catch timing and grit.
+    The hero gets all of it, and teammates who train alongside get part. */
+ trained(p,stat){return this.story&&p.side===0?this.story[stat]*(p.role===this.story.hero?1:.65):null}
+ catchTime(p){const hand=this.trained(p,'hand');return hand===null?.32:.29+.22*hand}
  opponents(p){return this.players.filter(q=>q.side!==p.side&&q.alive&&!q.outer)}
  allies(p){return this.players.filter(q=>q.side===p.side&&q.alive&&q.id!==p.id)}
  live(side){return this.players.filter(p=>p.side===side&&!p.outer&&p.alive)}
@@ -106,7 +127,7 @@ class DodgeGame {
      }
    }
  }
- start(team=this.team,rival=null,level=this.level){this.team=clamp(team,0,TEAM.length-1);this.rival=rival!==null&&rival!==this.team?clamp(rival,0,TEAM.length-1):randomChoice([...TEAM.keys()].filter(t=>t!==this.team),this.random);this.level=level;this.score=[0,0];this.round=1;this.stats={hits:0,catches:0,passes:0,skills:0};this.initRound();this.mode='playing';this.emit('start')}
+ start(team=this.team,rival=null,level=this.level){this.team=clamp(team,0,TEAM.length-1);this.rival=rival!==null&&rival!==this.team?clamp(rival,0,TEAM.length-1):randomChoice([...TEAM.keys()].filter(t=>t<LEAGUE&&t!==this.team),this.random);this.level=level;this.score=[0,0];this.round=1;this.stats={hits:0,catches:0,passes:0,skills:0};this.initRound();this.mode='playing';this.emit('start')}
  nextRound(){if(this.mode!=='roundend')return;this.round++;this.initRound();this.mode='playing';this.emit('start')}
  pause(){if(this.mode==='playing'){this.clearInput();this.mode='paused';this.emit('pause')}else if(this.mode==='paused'){this.mode='playing';this.clearInput();this.emit('resume')}}
  lobby(){this.clearInput();this.training=null;this.mode='menu';this.emit('menu')}
@@ -128,7 +149,7 @@ class DodgeGame {
    const holding=this.ball.holder===p.id;
    if(key==='Space'){
      if(holding){this.charging=true;this.charge=0}
-     else if(p.cooldown<=0){p.catchWindow=.32;p.cooldown=1}
+     else if(p.cooldown<=0){p.catchWindow=this.catchTime(p);p.cooldown=1}
    }
    if(key==='KeyX')holding?this.pass(p):this.switchPlayer();
    if(key==='KeyZ')this.dodge(p);
@@ -243,6 +264,7 @@ class DodgeGame {
      if(team.element==='불꽃')speed*=1.12;
      if(team.element==='투지')speed*=1+.07*(this.infieldCount-this.live(p.side).length);
    }else this.gain(p,passTarget?13:9);
+   if(!passTarget&&this.trained(p,'power')!==null)speed*=.95+.35*this.trained(p,'power');
    b.state=passTarget?'pass':'shot';b.holder=null;b.owner=p.side;b.shooter=p.id;b.x=p.x+nx*13;b.y=p.y+ny*13;b.prevX=b.x;b.prevY=b.y;b.vx=nx*speed;b.vy=ny*speed;b.trail=[];p.dir=Math.atan2(ny,nx);p.hold=0;p.wind=.22;
    this.charging=false;this.charge=0;this.burst(b.x,b.y-8,skill?team.effect:'#ffe8a6',passTarget?5:10);this.emit(passTarget?'pass':'throw',{side:p.side,role:p.role});
    if(p.side===1&&!passTarget)this.defend();
@@ -339,7 +361,7 @@ class DodgeGame {
      dx=center+26*Math.cos(phase)-p.x;
      dy=p.homeY+23*Math.sin(phase)-p.y;
    }
-   const skill=LEVELS[this.level]||LEVELS.normal;let speed=p.side===0?90:skill.speed;
+   const skill=LEVELS[this.level]||LEVELS.normal;let speed=p.side===0?90*(1+.35*(this.trained(p,'speed')||0)):skill.speed;
    if(hold){
      const enemy=this.opponents(p).sort((a,b)=>dist(p,a)-dist(p,b))[0];if(!enemy){this.steer(p,0,0,0,dt);return}
      p.hold+=dt;p.dir=Math.atan2(enemy.y-p.y,enemy.x-p.x);
@@ -363,7 +385,7 @@ class DodgeGame {
    if(b.state==='shot'&&b.owner!==p.side&&p.cooldown<=0&&p.catchWindow<=0){
      const bx=b.x-p.x,by=b.y-p.y,vel=len(b.vx,b.vy),ahead=-(bx*b.vx+by*b.vy)/(vel*vel||1),near=len(bx+b.vx*ahead,by+b.vy*ahead);
      if(ahead>0&&ahead<.22&&near<26&&dist(p,b)<120){
-       let chance=p.side===0?.45:skill.react;p.cooldown=.85;
+       let chance=p.side===0?(this.story?.25+.3*this.story.team+.4*this.trained(p,'hand'):.45):skill.react*(1-.7*(this.trained(this.byId(b.shooter)||p,'power')||0));p.cooldown=.85;
        if(this.random()<chance){if(this.random()<.45||p.outer){p.catchWindow=.30}else{let [nx,ny]=norm(-b.vy,b.vx);if((p.y-b.y)*ny+(p.x-b.x)*nx<0){nx=-nx;ny=-ny}p.dash=.16;p.dashX=nx;p.dashY=ny}}
      }
    }
@@ -401,7 +423,7 @@ class DodgeGame {
        this.aimPointer=null
      }
      else if(holding&&this.aimPointer)p.dir=Math.atan2(this.aimPointer.y-p.y,this.aimPointer.x-p.x);
-     let speed=(holding?91:p.outer&&this.ball.state==='loose'?LOOSE.outerRun:116)*(p.boost>0?1.42:1)*(p.slow>0?.58:1);
+     let speed=(holding?91:p.outer&&this.ball.state==='loose'?LOOSE.outerRun:116)*(p.boost>0?1.42:1)*(p.slow>0?.58:1)*(this.trained(p,'speed')===null?1:.94+.35*this.trained(p,'speed'));
      this.steer(p,dx,dy,speed,dt);
    }
    // Gentle separation only for players sharing a court or lane. Preserve all legal positions.
@@ -474,6 +496,8 @@ class DodgeGame {
      if(b.state!=='shot')continue;
      if(this.training){this.burst(p.x,p.y-10,'#fff0b0',12);this.drop(p.x,p.y);return}
      if(p.shield>0){p.shield=0;this.burst(p.x,p.y-12,'#e6ffa9',16);this.float(p.x,p.y-34,'BLOCK!','#e6f6a2');this.emit('block');this.drop(p.x,p.y+12);return}
+     // Grit: a trained cat may shrug off one hit per round.
+     if(this.trained(p,'grit')!==null&&!p.braced&&this.random()<this.trained(p,'grit')){p.braced=true;this.burst(p.x,p.y-12,'#ffe0a8',18);this.float(p.x,p.y-34,'버텼다!','#ffe9a8');this.emit('block');this.drop(p.x,p.y+12);return}
      const shooter=this.byId(b.shooter);if(shooter)this.gain(shooter,24);
      if(b.skill&&b.element==='얼음'){for(const q of this.players)if(q.side===p.side&&q.alive&&dist(q,p)<72)q.slow=2.7;this.burst(p.x,p.y-18,'#b6e8ff',20)}
      if(b.skill){this.addFx('impact',p.x,p.y-14,.55,{color:b.kind==='wave'?'#6fd0f5':this.teamInfo(shooter||p).effect,r:62});this.addFx('ring',p.x,p.y,.6,{color:'#fff4cf',r:88});if(b.element==='내공')this.gain(shooter,30)}
@@ -538,6 +562,7 @@ function poly(c,points,col){c.fillStyle=col;c.beginPath();points.forEach(([x,y],
 function ellipse(c,x,y,rx,ry,col,stroke=null,lw=1){c.beginPath();c.ellipse(Math.round(x),Math.round(y),rx,ry,0,0,Math.PI*2);if(col){c.fillStyle=col;c.fill()}if(stroke){c.strokeStyle=stroke;c.lineWidth=lw;c.stroke()}}
 function label(c,t,x,y,col='#fff0bb',size=10,outline='#263b3d',align='center'){c.textAlign=align;c.font='bold '+size+'px monospace';c.lineJoin='round';c.lineWidth=2.7;c.strokeStyle=outline;c.strokeText(t,Math.round(x),Math.round(y));c.fillStyle=col;c.fillText(t,Math.round(x),Math.round(y))}
 function catSprite(c,x,y,team,role=0,dir=0,walk=0,moving=false,scale=1,state={}){
+ team=team.coats?.[role]||team;
  const outline='#303b43',dark=team.furDark,fur=team.fur,hi=team.furLight,front=Math.sin(dir)>.58,back=Math.sin(dir)<-.62,side=Math.cos(dir)>=0?1:-1,bob=moving?Math.round(Math.abs(Math.sin(walk*2))*2):0,step=moving?Math.round(Math.sin(walk*1.8)*2):0;
  c.save();c.translate(Math.round(x),Math.round(y-bob));c.scale(scale,scale);
  // Tail, shaded and animated separately from the body.
@@ -792,4 +817,4 @@ class Renderer{
    if(b.state==='loose'){ellipse(c,x,groundY+2,10+Math.sin(g.clock*4)*2,6,null,'#fff1b5',1)}
  }
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={DodgeGame,TEAM,ROLES,roleInfo,FIELD,BOUNDS,roleBounds,project,segmentDistance,viewPoint,worldPoint};
+if(typeof module!=='undefined'&&module.exports)module.exports={DodgeGame,TEAM,LEAGUE,CLUB,ROLES,roleInfo,FIELD,BOUNDS,roleBounds,project,segmentDistance,viewPoint,worldPoint};
