@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const {DodgeGame,TEAM,LEAGUE,CLUB,ROLES,FIELD,BOUNDS,project}=require('../game.js');
+const {DodgeGame,TEAM,LEAGUE,CLUB,LOOKS,lookCoat,ROLES,FIELD,BOUNDS,project}=require('../game.js');
 function rng(seed=23){return()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}}
 let g;
 function setup(team=0,rival=1,level='normal'){g=new DodgeGame({random:rng(),level});g.start(team,rival,level);g.countdown=0;return g}
@@ -175,5 +175,9 @@ test('story training helps the hero most, teammates partly, and rivals never',()
   setup(CLUB,0,'story1');g.story=story(1);assert.ok(g.catchTime(g.byId(1))>g.catchTime(g.byId(2))&&g.catchTime(g.byId(2))>.32);assert.equal(g.catchTime(g.byId(101)),.32);
   const strike=()=>{const p=g.byId(1),b=g.ball;Object.assign(b,{state:'shot',owner:1,shooter:101,holder:null,x:p.x+40,y:p.y,vx:-400,vy:0,ttl:2,radius:12,hitIds:[],skill:false,kind:null,pierce:0,bounce:0});p.cooldown=0;p.dash=0;steps(.12)};
   g.random=()=>.5;strike();assert.ok(g.byId(1).alive,'grit saves the hero once');strike();assert.ok(!g.byId(1).alive,'but only once per round')
+});
+test('looks always resolve to a drawable coat',()=>{
+  for(const part of Object.keys(LOOKS))for(let i=-1;i<=LOOKS[part].length;i++){const coat=lookCoat({[part]:i});for(const k of ['fur','furLight','furDark','color','light','shade'])assert.ok(/^#[0-9a-f]{6}$/.test(coat[k]),part+i+k)}
+  assert.ok(lookCoat(undefined).fur&&lookCoat({fur:'x',acc:null}).fur)
 });
 console.log('All engine checks passed.');

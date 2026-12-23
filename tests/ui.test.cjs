@@ -6,7 +6,8 @@ const canvas=createCanvas(800,450);
 Object.assign(canvas,{style:{},attrs:{},setAttribute(k,v){this.attrs[k]=v},focus(){},setPointerCapture(){},addEventListener(k,f){events.set(k,f)},getBoundingClientRect(){return{left:parseFloat(this.style.left),top:parseFloat(this.style.top),width:parseFloat(this.style.width),height:parseFloat(this.style.height)}}});
 const viewport={width:1365,height:900,offsetLeft:0,offsetTop:0,addEventListener:(k,f)=>viewportEvents.set(k,f)};
 const window={visualViewport:viewport,devicePixelRatio:1,matchMedia:()=>({matches:viewport.width<701}),addEventListener:(k,f)=>windowEvents.set(k,f),localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}};
-const document={getElementById:id=>{assert.equal(id,'game');return canvas},createElement:tag=>{assert.equal(tag,'canvas');return createCanvas(800,450)},addEventListener:(k,f)=>docEvents.set(k,f),hidden:false};
+let field=null; // the invisible text field that exists only while a name is typed
+const document={getElementById:id=>{assert.equal(id,'game');return canvas},body:{appendChild:el=>field=el},createElement:tag=>{if(tag==='input'){const on={};return{style:{},value:'',setAttribute(){},focus(){},select(){},remove(){field=null},addEventListener:(k,f)=>on[k]=f,fire:k=>on[k]?.()}}assert.equal(tag,'canvas');return createCanvas(800,450)},addEventListener:(k,f)=>docEvents.set(k,f),hidden:false};
 let next=()=>{},now=0;
 const ctx=vm.createContext({console,Math,document,window,performance:{now:()=>now},requestAnimationFrame:f=>next=f});
 for(const file of ['game.js','story.js','story-ui.js','ui.js'])vm.runInContext(read(file),ctx);
@@ -57,24 +58,30 @@ goHome();down('Tab');assert.ok(canvas.attrs['aria-label']);down('Enter');assert.
  const s=()=>state().story,ids=()=>state().ui.buttons.map(b=>b.id),inside=()=>{const l=state().ui;for(const b of l.buttons)assert.ok(b.x>=0&&b.y>=0&&b.x+b.w<=l.width+.001&&b.y+b.h<=l.height+.001,'story button out of bounds '+b.id+' at '+l.screenWidth)};
  let real=false;
  for(const [w,h] of [[390,740],[844,390],[1365,900],[768,1024]]){
-  resize(w,h);assert.equal(state().mode,'menu');click('story');inside();assert.equal(s().page,'home');click('name2');click('storyNew');assert.equal(s().state.name,'호두');const seen=new Set();let n=0;
+  resize(w,h);assert.equal(state().mode,'menu');click('story');inside();assert.equal(s().page,'home');click('storyAlbum');inside();click('albumBack');click('storyRestart');inside();assert.equal(s().page,'dress');
+  click('dressName');assert.ok(field);inside();assert.equal(field.style.opacity,'0');field.value='  용감한  참치대장군님 ';step(50);const kept=state().ui.height;viewport.height=h/2;viewportEvents.get('resize')();assert.equal(state().ui.height,kept,'the keyboard must not squash the screen');viewport.height=h;
+  down('Space');assert.ok(field,'space belongs to the name');if(w===844)click('nameDone');else if(w===390)field.fire('blur');else windowEvents.get('keydown')({key:'Enter',code:'Enter',preventDefault(){}});assert.equal(field,null);assert.equal(s().draft.name,'용감한 참치대장');
+  for(const k of ['fur','mark','eye','acc','wear']){click('next'+k);assert.equal(s().draft.look[k],1);click('prev'+k);click('prev'+k);assert.ok(s().draft.look[k]>=4);step(20)}click('dressRandom');const look=JSON.stringify(s().draft.look);
+  click('dressDone');assert.equal(s().state.name,'용감한 참치대장');assert.equal(JSON.stringify(s().state.look),look);const seen=new Set();let n=0;
   while(s().step.t!=='ending'&&n++<1500){
    const t=s().step.t;seen.add(t);inside();
    if(t==='scene'){if(n%3)click('storyNext');else if(n%2)down('Space');else click('storySkip')}
    else if(t==='report')click('storyNext');
-   else if(t==='event')click('choice1');
+   else if(t==='event')click('choice'+n%2);
    else if(t==='match'){
     if(!real){real=true;click('storyPlay');assert.equal(state().mode,'playing');assert.equal(state().team,6);assert.equal(state().level,'story1');checkFit();step(2800);click('pause');click('dialogSecondary');assert.equal(state().mode,'menu');assert.equal(s().step.t,'match')}
+    if(s().state.skills.length>1){const was=s().state.skill;click('storySkill');assert.notEqual(s().state.skill,was)}
     click('storyAuto')
    }else{
-    if(!seen.has('shop')){seen.add('shop');click('storyShop');inside();assert.equal(s().page,'shop');click('itemsoup');click('shopBack')}
-    const saved=JSON.parse(storage.get('greenCourtStory:v1'));assert.equal(saved.week,s().state.week);click(s().state.energy<34?'actnap':'actcatch')
+    if(!seen.has('shop')){seen.add('shop');click('tabtrain');click('storyShop');inside();assert.equal(s().page,'shop');click('itemsoup');click('shopBack')}
+    const saved=JSON.parse(storage.get('greenCourtStory:v1'));assert.equal(saved.week,s().state.week);if(!seen.has('dress')){seen.add('dress');click('storyDress');inside();click('nextacc');click('dressBack');assert.equal(JSON.stringify(s().state.look),look,'back keeps the old look');click('storyDress');click('nextacc');click('dressDone');assert.notEqual(JSON.stringify(s().state.look),look)}
+    const act=s().state.energy<34?'nap':['dal','walk','fans','catch','rao','gu','sns','pals','play','kka','wall'][n%11];click(['nap','catch','wall'].includes(act)?'tabtrain':'tabout');inside();click('act'+act)
    }
   }
   assert.equal(s().step.t,'ending');for(const t of ['scene','plan','report','event','match'])assert.ok(seen.has(t),t);inside();step(50);assert.ok(s().album.length>=1);
   click('storyEnd');assert.equal(storage.has('greenCourtStory:v1'),false);assert.equal(s().page,'home');inside();click('storyExit');assert.equal(s(),null);assert.equal(state().ui.buttons.filter(b=>/^team\d$/.test(b.id)).length,6)
  }
- click('story');click('storyNew');click('storySkip');click('storyHome');assert.ok(ids().includes('storyContinue'));click('storyRestart');inside();click('storyBack');click('storyContinue');assert.equal(s().step.t,'plan');click('storyHome');click('storyExit');
+ click('story');click('storyRestart');click('dressDone');click('storySkip');click('storyHome');assert.ok(ids().includes('storyContinue'));click('storyRestart');inside();click('dressBack');click('storyContinue');assert.equal(s().step.t,'plan');click('storyHome');click('storyExit');
  click('start');assert.equal(state().mode,'playing');assert.notEqual(state().team,6);goHome()
 }
 canvas.toBuffer('image/png');

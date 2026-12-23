@@ -1,5 +1,5 @@
 'use strict';
-/* GREEN COURT v4.0: Canvas scene graph, hit regions and touch coordinate transforms.
+/* GREEN COURT v4.1: Canvas scene graph, hit regions and touch coordinate transforms.
    The DOM is only a bootstrap surface; no HTML menus, buttons, HUD or dialog. */
 (()=>{
 const canvas=document.getElementById('game'),c=canvas.getContext('2d'),g=new DodgeGame();
@@ -177,10 +177,22 @@ function beginMatch(rival=null){g.story=null;g.infieldCount=INFIELD;g.start(chos
 function beginTutorial(){g.story=null;g.infieldCount=TUTORIAL_INFIELD;g.beginTraining(chosenTeam,null,difficulty);transition()}
 function start(){tutorialSeen?beginMatch():beginTutorial()}
 function completeTraining(){markTutorialSeen();beginMatch()}
+/* Typing a name needs the phone's own keyboard, so one invisible text field sits over the drawn one.
+   Everything the player sees is still drawn on the canvas. */
+let typing=null;
+function askName(value,done){
+ stopTyping(false);const el=document.createElement('input');el.type='text';el.value=value;el.autocomplete='off';el.spellcheck=false;el.enterKeyHint='done';el.setAttribute('aria-label','고양이 이름');
+ Object.assign(el.style,{position:'fixed',opacity:'0',border:'0',padding:'0',fontSize:'16px',zIndex:'2'});
+ typing={el,done,at:performance.now(),place(x,y,w,h){const l=layout;Object.assign(el.style,{left:l.ox+x*l.scale+'px',top:l.oy+y*l.scale+'px',width:w*l.scale+'px',height:h*l.scale+'px'})}};
+ el.addEventListener('blur',()=>stopTyping(true));document.body.appendChild(el);refresh();el.focus();el.select?.()
+}
+function stopTyping(keep){const t=typing;if(!t)return;typing=null;const value=t.el.value;t.el.remove();if(keep)t.done(value);refresh(true)}
+canvas.addEventListener('mousedown',e=>{if(typing&&performance.now()-typing.at<700)e.preventDefault()});
 /* Story screens live in story-ui.js and draw with this file's primitives. */
 let inStory=false;
 const story=storyView({c,C,g,hit,box,card,text,cat,avatar,button,iconButton,lit,focusRing,surface,beep,reducedMotion,get layout(){return layout},get sound(){return sound},soundLabel,toggleSound,
- clearFocus(){focusId=''},leave(){inStory=false;transition()},
+ clearFocus(){focusId=''},clearHits(){buttons=[]},segmented,askName,get typing(){return typing},stopTyping,
+ dressHero(look){TEAM[CLUB].coats[STORY_CAST.hero.role]=lookCoat(look);sprites.delete(CLUB*8+STORY_CAST.hero.role)},leave(){inStory=false;transition()},
  play(match,boost){g.infieldCount=INFIELD;g.story=boost;g.start(CLUB,match.team,match.level);transition()}});
 function openStory(){inStory=true;story.open();transition()}
 function endStoryMatch(){const win=g.score[0]===2;g.lobby();g.story=null;story.finishMatch(win);transition()}
@@ -198,7 +210,10 @@ function safeArea(){
 }
 let safe=safeArea();
 function resize(){
- const v=viewport(),menu=g.mode==='menu',rotate=!menu&&isPhone(v)&&v.h>v.w;
+ const v=viewport();
+ // The on-screen keyboard shrinks the viewport; keep the picture still while a name is typed.
+ if(typing&&layout.screenWidth===v.w)return;
+ const menu=g.mode==='menu',rotate=!menu&&isPhone(v)&&v.h>v.w;
  const vw=rotate?v.h:v.w,vh=rotate?v.w:v.h,dpr=Math.min(2,Math.max(1,window.devicePixelRatio||1));
  const key=[menu,rotate,v.w,v.h,v.left,v.top,dpr,safe.t,safe.r,safe.b,safe.l].join(':');if(key===lastViewport)return;
  cancelGesture();g.clearInput();lastViewport=key;forcedLandscape=rotate;acc=0;last=performance.now();
@@ -317,10 +332,10 @@ function activePanel(cx,y){
 }
 /* Skill name card in the hedge corner of the team that used it, clear of the court. */
 function skillCutin(w,y){
- const s=g.cutin;if(!s)return;const index=s.side?g.rival:g.team,t=TEAM[index],r=roleInfo(index,s.role),cw=176,h=38,age=s.max-s.life;
- const slide=reducedMotion()?0:Math.max(0,1-age*7)*190,x=s.side?w-cw-8+slide:8-slide;c.save();c.globalAlpha=clamp(s.life*4,0,1);
- box(x,y,cw,h,12,t.shade,t.light,2);cat(index,s.role,s.side?x+cw-24:x+24,y+h-3,.95);
- const tx=s.side?x+cw-48:x+48,align=s.side?'right':'left';text(r.name,tx,y+12,12,t.light,align,650,cw-58);text(r.skill,tx,y+26,15,C.chalk,align,850,cw-58);c.restore()
+ const s=g.cutin;if(!s)return;const index=s.side?g.rival:g.team,t=TEAM[index],r=roleInfo(index,s.role),cw=Math.min(214,(w-372)/2-12),h=50,age=s.max-s.life;
+ const slide=reducedMotion()?0:Math.max(0,1-age*7)*230,x=s.side?w-cw-8+slide:8-slide;c.save();c.globalAlpha=clamp(s.life*4,0,1);
+ box(x,y,cw,h,14,t.shade,t.light,3);c.save();roundPath(x+2,y+2,cw-4,h-4,12);c.clip();c.fillStyle=t.effect+'59';for(let i=0;i<9;i++){const sx=x+((i*46+age*260)%(cw+80))-50;c.beginPath();c.moveTo(sx,y+h);c.lineTo(sx+30,y);c.lineTo(sx+44,y);c.lineTo(sx+10,y+h);c.fill()}c.restore();cat(index,s.role,s.side?x+cw-29:x+29,y+h-3,1.2);
+ const tx=s.side?x+cw-58:x+58,align=s.side?'right':'left';text(r.name,tx,y+15,12,t.light,align,650,cw-68);text(r.skill,tx,y+33,18,C.chalk,align,850,cw-68);c.restore()
 }
 /* Thumb buttons, shown only on touch devices. They act on press and work while another finger drags. */
 const usesTouch=()=>touchSeen||isPhone()||!!window.matchMedia?.('(pointer:coarse)')?.matches;
@@ -362,7 +377,7 @@ function match(){
  iconButton('sound','sound',soundLabel(),gutter?bx:bx+bw+6,gutter?by+52:by,bw,bh,toggleSound);
  if(g.training&&g.mode!=='trainingend'){const lw=510;lesson(gutter?w/2-lw/2:Math.min(w/2-lw/2,bx-lw-10),top,lw)}
  else scoreboard(w/2,top);
- activePanel(w/2,bottom);skillCutin(w,bottom);touchPad(w,h);
+ activePanel(w/2,bottom);skillCutin(w,bottom-12);touchPad(w,h);
  if(g.mode!=='playing')dialog()
 }
 
@@ -458,6 +473,7 @@ for(const ev of ['pointercancel','lostpointercapture'])canvas.addEventListener(e
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 const supported=new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD','Space','KeyX','KeyZ','KeyC','Escape','KeyP']);
 window.addEventListener('keydown',e=>{
+ if(typing){if((e.key==='Enter'||e.code==='Enter')&&!e.isComposing){e.preventDefault();stopTyping(true)}else if(e.code==='Escape')stopTyping(false);return}
  if(e.repeat&&supported.has(e.code)){e.preventDefault();return}
  if(keyboardHelp&&(e.code==='Escape'||e.code==='KeyP')){e.preventDefault();keyboardHelp=false;focusId='keyboard';refresh();return}
  if(e.code==='Tab'&&buttons.length){e.preventDefault();let i=buttons.findIndex(b=>b.id===focusId);i=(i+(e.shiftKey?-1:1)+buttons.length)%buttons.length;focusId=buttons[i].id;canvas.setAttribute('aria-label',buttons[i].label);return}

@@ -98,8 +98,8 @@
 |---|---|
 | `game.js` | `DodgeGame` 엔진, TEAM/ROLES/FIELD/BOUNDS, 물리, AI, 스킬, 훈련, 충돌·점수, `Renderer`, 오리지널 픽셀 스프라이트/배경 |
 | `ui.js` | Canvas 장면 레이아웃, 메뉴, 팀/형식/난이도 선택, HUD, 팝업, 가상 버튼 히트 영역, 터치/키보드, 화면 회전, Web Audio, 프레임 루프 |
-| `story.js` | v4.0 스토리 모드 `StoryGame`: 20주 일정, 사건, 상점, 경기 결과, 엔딩, 저장(`greenCourtStory:v1`). 화면 코드 없음 |
-| `story-ui.js` | 스토리 화면(`storyView`)과 픽셀 배경. 경기는 `TEAM[6]` 솔방울 클럽, `story1`~`story5` 난이도, `g.story` 능력치로 진행 |
+| `story.js` | v4.0 스토리 모드 `StoryGame`: 20주 일정, 외출·데이트, 사건(뒤바뀌는 결과·이어지는 사건), 스킬 습득, 상점, 경기 결과, 엔딩, 저장(`greenCourtStory:v1`, 이전 저장은 `load()`에서 보완). 화면 코드 없음 |
+| `story-ui.js` | 스토리 화면(`storyView`), 꾸미기(`LOOKS`, `lookCoat`은 game.js), 픽셀 배경. 경기는 `TEAM[6]` 솔방울 클럽, `story1`~`story5` 난이도, `g.story` 능력치로 진행 |
 | `index.html` | 접근성 라벨이 있는 단일 게임 canvas 및 CSS/JS 로더 |
 | `style.css` | 전체 화면 캔버스 부팅 표면, 스크롤/터치 기본 동작 방지. HTML 게임 UI 없음 |
 | `tests/game.test.cjs` | 엔진 단위/시나리오 테스트 |
